@@ -13,3 +13,11 @@
 ^inst/exec_windows
 ^inst/data
 ^inst/test_data_salmon
+^dev$
+^doc$
+^Meta$
+^cran-comments\.md$
+^CRAN-SUBMISSION$
+^\.positai$
+^\.claude$
+^revdep$

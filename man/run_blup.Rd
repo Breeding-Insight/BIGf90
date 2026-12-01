@@ -4,21 +4,36 @@
 \alias{run_blup}
 \title{Run blupf90+}
 \usage{
-run_blup(path_2_execs)
+run_blup(
+  path_2_execs,
+  input_files_dir,
+  par_file = "renf90.par",
+  verbose = TRUE
+)
 }
 \arguments{
-\item{path_2_execs}{path to a folder that holds the renumf90 executable. This field should be in quotes "".}
+\item{path_2_execs}{path to a folder that holds the blupf90+ executable. This field should be in quotes "".}
+
+\item{input_files_dir}{directory with the parameter file and the renumbered files produced by run_renum. blupf90+ runs in this directory and writes its outputs there.}
+
+\item{par_file}{name of the parameter file in \code{input_files_dir} to run. Defaults to "renf90.par".}
+
+\item{verbose}{logical; if TRUE prints the log file content.}
+}
+\value{
+No return value, called for side effects: runs blupf90+ using the parameter file, producing the solutions file and the run_blup.log log file in \code{input_files_dir}.
 }
 \description{
 This function runs blupf90+ using a pre-processed parameter file called renf90.par.
 }
 \details{
 This function runs blupf90+ using a parameter file named renf90.par.
-Since this function depends only on the renf90.par parameter file, the only input needed from the user is a path where the blupf90+ executable is located. A log file called run_blup.log is also produced.
+Since this function depends only on the renf90.par parameter file, the only inputs needed from the user are a path where the blupf90+ executable is located and the directory that holds renf90.par. A log file called run_blup.log is also produced.
 }
 \examples{
-## Example
-
-# run_blup(path_2_execs = "/Users/johndoe/Desktop/bf90_execs/")
+\dontrun{
+run_blup(path_2_execs = "/path/to/bf90_execs/",
+         input_files_dir = "renumbered")
+}
 
 }

@@ -9,12 +9,13 @@
 #' @param raw_par_file name of the .par file that will be processed.  This field should be in quotes "".
 #' @param output_files_dir path to the folder to store the output files renadd03.ped renf90.dat renf90.fields renf90.inb renf90.par renf90.tables run_renum.log
 #' @param verbose logical if TRUE prints log information
-#' @examples
 #'
-#' \donttest{
-#'  #run_renum(path_2_execs = "path/bf90_execs/",
-#'  #          raw_par_file = "my_analysis.par",
-#'  #          output_files_dir = "results")
+#' @return No return value, called for side effects: runs renumf90, producing the renumbered renf90.* files, the renumbered pedigree (renadd0X.ped) and the genotype cross-reference (_XrefID) file.
+#' @examples
+#' \dontrun{
+#' run_renum(path_2_execs = "/path/to/bf90_execs/",
+#'           raw_par_file = "my_analysis.par",
+#'           output_files_dir = "results")
 #' }
 #'
 #'
@@ -89,6 +90,7 @@ run_renum <- function(path_2_execs = ".",
   }
   
   cur_dir <- getwd() # save working directory location
+  on.exit(setwd(cur_dir), add = TRUE)   # restore working dir even on error
   
   # Construct the command
   command_renum <- paste0(file.path(path_2_execs, renum)," ", paste0("'",raw_file, "'"))
@@ -100,7 +102,7 @@ run_renum <- function(path_2_execs = ".",
   
   # Run the command and log the output
   setwd(input_files_dir)
-  output <- execute_command(command = command_renum, logfile = "run_renum.log")
+  output <- execute_command(command = command_renum, logfile = "run_renum.log", outputs = "renf90.par")
   
   # Capture and print the log file content
   result <- if(file.exists("run_renum.log")) readLines("run_renum.log") else character()
@@ -133,10 +135,19 @@ run_renum <- function(path_2_execs = ".",
   # copy snp file
   if(snpfile != "not defined" && !file.exists(file.path(output_files_dir, basename(snpfile)))){
     snpfile <- normalizePath(snpfile)
-    file.symlink(base::file.path(snpfile), base::file.path(output_files_dir, basename(snpfile)))
-    file.symlink(paste0(base::file.path(snpfile),"_XrefID"), base::file.path(output_files_dir, paste0(basename(snpfile), "_XrefID")))
+    .link_or_copy(base::file.path(snpfile), base::file.path(output_files_dir, basename(snpfile)))   # copies where links are not allowed
+    .link_or_copy(paste0(base::file.path(snpfile),"_XrefID"), base::file.path(output_files_dir, paste0(basename(snpfile), "_XrefID")))
   }
   
+  # copy map file (OPTION map_file), if referenced in the parameter file and present
+  map_idx <- grep("map_file", parfile, ignore.case = TRUE)
+  if(length(map_idx) != 0){
+    map_name <- basename(trimws(sub(".*map_file", "", parfile[map_idx[1]])))
+    map_src  <- file.path(input_files_dir, map_name)
+    if(file.exists(map_src) && !file.exists(file.path(output_files_dir, map_name)))
+      .link_or_copy(normalizePath(map_src), file.path(output_files_dir, map_name))
+  }
+
   # Return to past working directory
   setwd(cur_dir)
 }
