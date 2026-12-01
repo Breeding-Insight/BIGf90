@@ -66,9 +66,9 @@ original lambda in parentheses.}
 \item{highlight}{optional y value above which points are drawn in \code{highlight_col};
 NULL highlights nothing.}
 
-\item{highlight_col}{colour for highlighted points. Defaults to "red".}
+\item{highlight_col}{color for highlighted points. Defaults to "red".}
 
-\item{colors}{two alternating colours for odd / even chromosomes.}
+\item{colors}{two alternating colors for odd / even chromosomes.}
 
 \item{point_cex}{point size. Defaults to 0.5.}
 
@@ -106,7 +106,7 @@ numeric variance cutoff instead.
 
 Genomic control to p-value plots is available with \code{gc_correct}. Genomic
 control divides every chi-square by the genomic inflation factor lambda before
-recomputing p, recentring the null. When \code{gc_correct = TRUE} the reported
+recomputing p, recentering the null. When \code{gc_correct = TRUE} the reported
 lambda is 1.000 (corrected); the original lambda is shown in parentheses.
 }
 \examples{

@@ -20,7 +20,7 @@ mcmc_diagnostics(
 
 \item{random_effect}{the effect number of the additive (animal) genetic effect,
 used to label the genetic variance and derive heritability. NULL skips the
-labelling / heritability (diagnostics still run on the raw components).}
+labeling / heritability (diagnostics still run on the raw components).}
 
 \item{source}{which sample file to read: "gibbs" (default, gibbsf90+
 \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).}

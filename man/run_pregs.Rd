@@ -38,7 +38,7 @@ and constructs and inverts the genomic relationship matrix (G) and the pedigree
 relationship matrix for genotyped animals (A22), producing \code{GimA22i}
 (\eqn{G^{-1} - A22^{-1}}) for single-step GBLUP. It is driven by the renf90.par
 parameter file, which must contain a \code{SNP_file} line (and, for map-aware QC
-and downstream ssGWAS, a \code{map_file}); the QC and matrix-saving behaviour is
+and downstream ssGWAS, a \code{map_file}); the QC and matrix-saving behavior is
 controlled by OPTION lines in the parameter file. Run \code{\link{run_renum}}
 beforehand so the renf90 files and the genotype \code{_XrefID} are present.
 }

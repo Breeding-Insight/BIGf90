@@ -30,7 +30,7 @@
 #'   every chi-square by the genome-wide lambda before recomputing p. The plot annotation
 #'   shows the corrected lambda and the original lambda in parentheses.
 #' @param point_cex point size. Defaults to 0.5.
-#' @param col point colour. Defaults to "grey30".
+#' @param col point color. Defaults to "grey30".
 #' @param main plot title (overall plot only). NULL builds a default.
 #' @param save_to optional output file (.png or .pdf); NULL draws to the active device
 #'   (RStudio Plots pane when running interactively).

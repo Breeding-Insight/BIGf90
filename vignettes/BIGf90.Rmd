@@ -52,7 +52,7 @@ pedigree BLUP; keep it and you have (weighted) single-step GBLUP. Every function
 that calls a BLUPf90 program takes path_2_execs, the folder holding the
 executables.
 
-BIGf90 is organised in four layers &mdash; input builders, one wrapper per BLUPf90
+BIGf90 is organized in four layers &mdash; input builders, one wrapper per BLUPf90
 module, R-side post-processors, and higher-level workflows that incorporate the smaller functions:
 
 | Category | BIGf90 function | BLUPf90 program | Purpose |
@@ -208,7 +208,7 @@ out <- prep_renum("model.par", file.path(base_dir, "renumbered"))
 
 # Variance components
 
-Sample the variance components with gibbsf90+, summarise with postgibbsf90, then
+Sample the variance components with gibbsf90+, summarize with postgibbsf90, then
 turn them into a heritability with calc_h2().
 
 ```{r}

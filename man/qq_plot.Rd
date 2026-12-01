@@ -39,7 +39,7 @@ shows the corrected lambda and the original lambda in parentheses.}
 
 \item{point_cex}{point size. Defaults to 0.5.}
 
-\item{col}{point colour. Defaults to "grey30".}
+\item{col}{point color. Defaults to "grey30".}
 
 \item{main}{plot title (overall plot only). NULL builds a default.}
 

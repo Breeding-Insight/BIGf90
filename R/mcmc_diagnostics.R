@@ -33,7 +33,7 @@
 #' @param input_files_dir directory holding the sample file.
 #' @param random_effect the effect number of the additive (animal) genetic effect,
 #'   used to label the genetic variance and derive heritability. NULL skips the
-#'   labelling / heritability (diagnostics still run on the raw components).
+#'   labeling / heritability (diagnostics still run on the raw components).
 #' @param source which sample file to read: "gibbs" (default, gibbsf90+
 #'   \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).
 #' @param genetic_col for \code{source = "postgibbs"} only (no effect labels in that

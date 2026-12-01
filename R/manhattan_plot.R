@@ -19,7 +19,7 @@
 #'
 #' Genomic control to p-value plots is available with \code{gc_correct}. Genomic
 #' control divides every chi-square by the genomic inflation factor lambda before
-#' recomputing p, recentring the null. When \code{gc_correct = TRUE} the reported
+#' recomputing p, recentering the null. When \code{gc_correct = TRUE} the reported
 #' lambda is 1.000 (corrected); the original lambda is shown in parentheses.
 #'
 #' @param x one of: a directory holding the outputs (default "."); a path to a
@@ -50,8 +50,8 @@
 #'   original lambda in parentheses.
 #' @param highlight optional y value above which points are drawn in \code{highlight_col};
 #'   NULL highlights nothing.
-#' @param highlight_col colour for highlighted points. Defaults to "red".
-#' @param colors two alternating colours for odd / even chromosomes.
+#' @param highlight_col color for highlighted points. Defaults to "red".
+#' @param colors two alternating colors for odd / even chromosomes.
 #' @param point_cex point size. Defaults to 0.5.
 #' @param main plot title. NULL builds a default.
 #' @param save_to optional output file (.png or .pdf); NULL draws to the active device

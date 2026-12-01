@@ -40,6 +40,7 @@ SystemRequirements: BLUPf90 family programs (renumf90, blupf90+, gibbsf90+,
     postgibbsf90, predictf90, preGSf90, postGSf90, predf90), obtained separately
     from <https://nce.ads.uga.edu/>.
 Encoding: UTF-8
+Language: en-US
 Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.3.0)
@@ -54,6 +55,7 @@ Suggests:
     rmarkdown,
     covr,
     coda,
+    spelling,
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3

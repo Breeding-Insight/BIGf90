@@ -26,7 +26,7 @@ run_cva(
 
 \item{random_effect_col}{Column where random effect is located, found under RANDOM_GROUP in the renf90.par file.}
 
-\item{h2}{estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
+\item{h2}{estimate of narrow-sense heritability. Used to calculate accuracy of ebvs. A single value when
 \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.}
 
 \item{num_runs}{Number of independent cross-validation runs to be performed.}
