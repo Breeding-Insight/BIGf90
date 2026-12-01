@@ -8,11 +8,9 @@
 [![GitHub Release](https://img.shields.io/github/v/release/Breeding-Insight/BIGf90?include_prereleases)](https://github.com/Breeding-Insight/BIGf90/releases/latest)
 <!-- badges: end -->
 
-<!-- Add a hex logo here, e.g.:
 <div align="center">
-  <img width="250" height="250" alt="BIGf90 logo" src="LOGO_URL" />
+  <img width="217" height="250" alt="BIGf90_logo" src="man/figures/BIGf90_logo.png" />
 </div>
--->
 
 # BIGf90
 ### (B)reeding (I)nsight (G)enomics f90 — an R front end to the BLUPf90 programs
