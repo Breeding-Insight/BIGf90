@@ -1,13 +1,13 @@
 bibentry(
   bibtype  = "Manual",
-  title    = "BIGf90: Interface to the 'BLUPF90' Programs for Genomic Evaluation and Cross-Validation",
+  title    = "BIGf90: Interface and Workflows for Genomic Evaluation with 'BLUPF90'",
   author   = c(
-    person(given = "Josue", family = "Chinchilla-Vargas", email = "jc3635@cornell.edu", role = c("aut", "cre"), comment = c(ORCID = "0000-0002-2399-7849")),
+    person(given = "Josue", family = "Chinchilla-Vargas", email = "josue.chinchilla@ufl.edu", role = c("aut", "cre"), comment = c(ORCID = "0000-0002-2399-7849")),
     person(given = "Cristiane H.", family = "Taniguti", role = c("aut"), comment = c(ORCID = "0000-0002-2021-6883")),
     person(given = "Alexander M.", family = "Sandercock", role = c("aut"), comment = c(ORCID = "0000-0001-6897-1856")),
     person(given = "Breeding Insight Team", role = "aut")
   ),
-  year     = "2024",
+  year     = "2026",
   note     = sprintf("R package version %s", meta$Version),
   url      = "https://github.com/Breeding-Insight/BIGf90"
 )

@@ -69,12 +69,27 @@ test_that("map row count is validated and map_out is written", {
   out  <- tempfile(fileext = ".geno")
   mout <- tempfile(fileext = ".map")
   suppressMessages(write_geno(ped = ped, file = out, map = good, map_out = mout))
-  expect_identical(readLines(mout), c("rs1 1 100", "rs2 1 200", "rs3 1 300"))
+  expect_identical(readLines(mout), c("SNP_ID CHR POS", "rs1 1 100", "rs2 1 200", "rs3 1 300"))
 
   expect_error(
     suppressMessages(write_geno(ped = ped, file = tempfile(fileext = ".geno"), map = bad)),
     "Locus count mismatch"
   )
+})
+
+test_that("non-numeric / unplaced chromosomes stop, or are dropped with drop_unmapped", {
+  ped <- tmp_lines(c("fam1 A1 0 0 1 -9 1 1 1 2 2 2",
+                     "fam2 A2 0 0 2 -9 2 2 1 2 1 1"))   # 3 loci
+  map <- tmp_lines(c("1 rs1 0 100", "X rs2 0 200", "0 rs3 0 300"), ext = ".map")
+  expect_error(
+    suppressMessages(write_geno(ped = ped, file = tempfile(fileext = ".geno"), map = map)),
+    "drop_unmapped"
+  )
+  out  <- tempfile(fileext = ".geno")
+  mout <- tempfile(fileext = ".map")
+  suppressMessages(write_geno(ped = ped, file = out, map = map, map_out = mout, drop_unmapped = TRUE))
+  expect_identical(readLines(mout), c("SNP_ID CHR POS", "rs1 1 100"))   # X and 0 dropped from the map ...
+  expect_identical(readLines(out), c("A1 0", "A2 2"))                   # ... and from the genotypes
 })
 
 test_that("non-recode12 allele codes and odd column counts are rejected", {

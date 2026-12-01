@@ -16,7 +16,7 @@
 #' @param snp_file genotype file of the animals to be predicted (passed to predf90 as
 #'   \code{--snpfile}); same format as the SNP file used by preGSf90. This field should be in quotes "".
 #' @param input_files_dir directory with the \code{snp_pred} file (from run_postgs) and
-#'   the genotype file. Defaults to ".".
+#'   the genotype file. predf90 runs in this directory.
 #' @param output_files_dir directory to store the results. Defaults to \code{input_files_dir}.
 #' @param acc logical; if TRUE adds \code{--acc} to compute reliabilities (needs the
 #'   \code{snp_var} file from run_postgs() and OPTION snp_p_value in run_blup()).
@@ -37,7 +37,7 @@
 #' @export
 run_predf <- function(path_2_execs,
                       snp_file,
-                      input_files_dir = ".",
+                      input_files_dir,
                       output_files_dir = input_files_dir,
                       acc = FALSE,
                       acc_type = 1.0,

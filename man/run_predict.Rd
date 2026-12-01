@@ -4,25 +4,43 @@
 \alias{run_predict}
 \title{Run predictf90}
 \usage{
-run_predict(path_2_execs)
+run_predict(
+  path_2_execs,
+  input_files_dir,
+  include_effects = NULL,
+  verbose = TRUE
+)
 }
 \arguments{
-\item{path_2_execs}{path to a folder that holds the renumf90 executable. This field should be in quotes "".}
+\item{path_2_execs}{path to a folder that holds the predictf90 executable. This field should be in quotes "".}
+
+\item{input_files_dir}{directory with renf90.par and the solutions file from run_blup. predictf90 runs in this
+directory and writes its outputs there.}
+
+\item{include_effects}{effect number(s) written as OPTION include_effects, usually the animal effect (e.g. 3).
+NULL uses the OPTION include_effects already in renf90.par.}
+
+\item{verbose}{logical; if TRUE prints the log file content.}
 }
 \value{
-No return value, called for side effects: runs predictf90, producing the yhat_residual file (adjusted phenotypes and residuals) and the run_predict.log log file.
+No return value, called for side effects: runs predictf90, producing the yhat_residual file (adjusted phenotypes and residuals) and the run_predict.log log file in \code{input_files_dir}.
 }
 \description{
 This function runs predict90.
 }
 \details{
 This function runs predictf90 using a pre-processed parameter file called renf90.par to calculate adjusted phenotypes.
+predictf90 needs OPTION include_effects (BLUPF90 manual): y_star is the phenotype adjusted for every effect not in
+the list and y_hat is the sum of the listed effects. The function writes renf90_predict.par (renf90.par plus that
+OPTION) and runs predictf90 on it.
 This function is written to use a renf90.par file and a solutions file. Therefore run_renum and run_blup should be ran before using this function.
 The output files are be the standard output files produced by predictf90. A log file called run_predict.log is also produced.
 }
 \examples{
 \dontrun{
-run_predict(path_2_execs = "/path/to/bf90_execs/")
+run_predict(path_2_execs = "/path/to/bf90_execs/",
+            input_files_dir = "renumbered",
+            include_effects = 3)
 }
 
 }

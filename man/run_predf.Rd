@@ -7,7 +7,7 @@
 run_predf(
   path_2_execs,
   snp_file,
-  input_files_dir = ".",
+  input_files_dir,
   output_files_dir = input_files_dir,
   acc = FALSE,
   acc_type = 1,
@@ -21,7 +21,7 @@ run_predf(
 \code{--snpfile}); same format as the SNP file used by preGSf90. This field should be in quotes "".}
 
 \item{input_files_dir}{directory with the \code{snp_pred} file (from run_postgs) and
-the genotype file. Defaults to ".".}
+the genotype file. predf90 runs in this directory.}
 
 \item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.}
 

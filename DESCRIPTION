@@ -1,24 +1,37 @@
 Package: BIGf90
-Title: Interface to the 'BLUPF90' Programs for Genomic Evaluation and Cross-Validation
+Title: Interface and Workflows for Genomic Evaluation with 'BLUPF90'
 Version: 1.0.0
 Authors@R: c(
     person("Josue", "Chinchilla-Vargas", role = c("aut", "cre"),
-           email = "jc3635@cornell.edu", comment = c(ORCID = "0000-0002-2399-7849")),
+           email = "josue.chinchilla@ufl.edu", comment = c(ORCID = "0000-0002-2399-7849")),
     person("Cristiane", "Taniguti", role = "aut",
            comment = c(ORCID = "0000-0002-2021-6883")),
     person("Alexander", "Sandercock", role = "aut",
            comment = c(ORCID = "0000-0001-6897-1856")),
     person("Breeding Insight", role = c("cph", "fnd")))
 Description: A front-end to the 'BLUPF90' family of programs for pedigree- and
-    genomic-based genetic evaluation. Provides wrappers to run 'RENUMF90',
-    'BLUPF90+', 'GIBBSF90+', 'POSTGIBBSF90', 'PREDICTF90', 'PREGSF90' and
-    'POSTGSF90', helpers to build the parameter and genotype input files, and a
-    k-fold cross-validation routine for univariate models. The cross-validation
-    reports predictive ability as the correlation between the corrected phenotype
-    and the estimated breeding value, bias as the regression of the corrected
+    genomic-based genetic evaluation. Provides wrappers to run each program
+    ('RENUMF90', 'BLUPF90+', 'GIBBSF90+', 'POSTGIBBSF90', 'PREDICTF90',
+    'PREGSF90', 'POSTGSF90' and 'PREDF90') and helpers to build the parameter
+    and genotype input files. It also runs full workflows that incorporate these
+    smaller functions: a weighted single-step genome-wide association study
+    (GWAS) that chains renumbering, genomic quality control and iterations of
+    'BLUPF90+' and 'POSTGSF90', from the raw parameter file to the single
+    nucleotide polymorphism (SNP) effects with Manhattan and quantile-quantile
+    (QQ) plots; a k-fold cross-validation that runs 'BLUPF90+' and 'PREDICTF90'
+    on the full data and 'BLUPF90+' on every fold, for single- and multi-trait
+    models; and post-Gibbs diagnostics that estimate the heritability posterior
+    from the 'GIBBSF90+' samples, check their convergence with the 'coda'
+    package and suggest new chain settings. The cross-validation reports
+    predictive ability as the correlation between the corrected phenotype and
+    the estimated breeding value, bias as the regression of the corrected
     phenotype on the estimated breeding value, and accuracy as that correlation
-    divided by the square root of the heritability. The 'BLUPF90' executables are
-    not distributed with this package and must be obtained separately from
+    divided by the square root of the heritability. Single-step genomic
+    evaluation follows Aguilar et al. (2010) <doi:10.3168/jds.2009-2730>, the
+    weighted single-step association analysis follows Wang et al. (2012)
+    <doi:10.1017/S0016672312000274> and its p-values follow Aguilar et al.
+    (2019) <doi:10.1186/s12711-019-0469-3>. The 'BLUPF90' executables are not
+    distributed with this package and must be obtained separately from
     <https://nce.ads.uga.edu/wiki/doku.php?id=start>.
 License: Apache License (>= 2)
 URL: https://github.com/Breeding-Insight/BIGf90
@@ -44,4 +57,4 @@ Suggests:
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1

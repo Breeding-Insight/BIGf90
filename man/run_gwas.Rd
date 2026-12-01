@@ -38,10 +38,13 @@ should also hold the data, pedigree, genotype and map files. In quotes "".}
 formula). NULL uses the program default.}
 
 \item{snp_pvalue}{logical (default FALSE); if TRUE add OPTION snp_p_value to the
-blupf90+ and postGSf90 steps so exact-GWAS p-values are produced (snp_sol column
-var_a_hat), enabling p-value Manhattan and QQ plots. Slower and memory-heavy.}
+blupf90+ and postGSf90 steps of iteration 1 only, so exact-GWAS p-values (snp_sol
+column var_a_hat) come from ssGBLUP with equal SNP weights; p-values from weighted
+iterations are not recommended. Enables p-value Manhattan and QQ plots. Slower and
+memory-heavy.}
 
-\item{return_iteration}{which iteration's SNP solutions to return. NULL = last.}
+\item{return_iteration}{which iteration's SNP solutions to return. NULL = the last
+iteration, or iteration 1 when \code{snp_pvalue = TRUE}.}
 
 \item{verbose}{logical; if TRUE prints progress and the program logs.}
 }

@@ -12,7 +12,7 @@
 #' postGSf90 OPTIONs (e.g. \code{windows_variance}, \code{Manhattan_plot}).
 #'
 #' @param path_2_execs path to a folder that holds the postGSf90 executable. This field should be in quotes "".
-#' @param input_files_dir directory with renf90.par, the solutions file and the genomic files. Defaults to ".".
+#' @param input_files_dir directory with renf90.par, the solutions file and the genomic files. postGSf90 runs in this directory.
 #' @param output_files_dir directory to store the results. Defaults to \code{input_files_dir}.
 #' @param par_file name of the parameter file to run (may be a postGSf90-specific par
 #'   with map_file and the postGS OPTIONs). Defaults to "renf90.par".
@@ -29,7 +29,7 @@
 #'
 #' @export
 run_postgs <- function(path_2_execs,
-                       input_files_dir = ".",
+                       input_files_dir,
                        output_files_dir = input_files_dir,
                        par_file = "renf90.par",
                        verbose = TRUE) {
@@ -65,7 +65,7 @@ run_postgs <- function(path_2_execs,
   if(verbose) cat("Running command:", command_postgs, "\n")
 
   setwd(input_files_dir)
-  execute_command(command = command_postgs, logfile = "run_postgs.log")
+  execute_command(command = command_postgs, logfile = "run_postgs.log", outputs = "snp_sol")
   unlink(temp_input_file)
 
   # Collect the outputs that were produced (which exist depends on the OPTIONs used)

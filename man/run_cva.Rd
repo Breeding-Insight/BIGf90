@@ -13,11 +13,11 @@ run_cva(
   multivariate = 1,
   ystar_value_cols = NULL,
   path_2_execs = ".",
-  input_files_dir = ".",
-  output_files_dir = ".",
+  input_files_dir = NULL,
+  output_files_dir = NULL,
   output_table_name = NULL,
   genotyped_only = FALSE,
-  seed = 101919,
+  seed = NULL,
   verbose = TRUE
 )
 }
@@ -34,7 +34,8 @@ run_cva(
 \item{num_folds}{Number of folds to be generated within each independent run.}
 
 \item{multivariate}{number of traits in the model. Default 1 = single-trait CVA (unchanged). A value greater
-than 1 validates each of the traits in turn within the multi-trait model and reports results per trait.}
+than 1 validates each of the traits in turn within the multi-trait model and reports results per trait.
+It must match NUMBER_OF_TRAITS in renf90.par.}
 
 \item{ystar_value_cols}{optional integer vector giving, for each trait, the column of \code{yhat_residual} that
 holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is in column \code{t + 1}
@@ -50,20 +51,33 @@ holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is i
 
 \item{genotyped_only}{logical (default FALSE); only relevant for genomic runs (a SNP_file in the parameter file). When FALSE (the default, matching the reference complete-data CVA), all phenotyped animals are used for TRAINING and G is built on all genotyped animals, but only genotyped animals are TESTED (placed in the CV folds). When TRUE, the analysis is restricted to animals that have BOTH a genotype and a phenotype: phenotyped-only records are dropped from training and genotyped-only animals are removed from the genotype file, so G is built on the intersection. Ignored for pedigree-only runs.}
 
-\item{seed}{set seed for the stochastic process}
+\item{seed}{optional integer seed for the random assignment of animals to folds. NULL (default) does not set a seed;
+give a value (or call set.seed() beforehand) for repeatable folds.}
 
 \item{verbose}{logical defining if information will be printed on the console}
 }
 \value{
-a tab-separated file that includes predictive ability, accuracy and bias estimates of ebvs (per trait when multivariate > 1).
+(invisibly) a list with \code{runs}, a data frame with the predictive ability, bias and accuracy of the ebvs
+for each run, and \code{summary}, a data frame with their average and SD across runs (per trait when
+multivariate > 1). The same tables, with the parameters used, are written to \code{output_table_name} in
+\code{output_files_dir}.
 }
 \description{
 This function runs a K-fold cross-validation analysis (CVA) using blupf90 modules.
 }
 \details{
 This function sets up and runs a K-fold cross-validation analysis (CVA) using blupf90+ and predictf90.
-The function run_renumf90 needs to be used beforehand to process a .par file created by the user.
-Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, and bias as the regression of y* on the ebvs.
+The function run_renum needs to be used beforehand to process a .par file created by the user.
+It is a workflow function: it runs the run_blup and run_predict steps on the full data (building the genomic
+relationship inverse once for genomic models) and blupf90+ on every fold of every run, so only run_renum and an h2
+estimate (e.g. from calc_h2) are needed before it.
+Using the phenotype corrected for all effects except the random (animal) effect (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, and bias as the regression of y* on the ebvs (a measure of dispersion: 1 = no bias, below 1 = ebvs over-dispersed).
+
+Design notes: y* comes from one predictf90 run on the full data, so the other effects are also estimated
+with the records of the tested animals. The folds are random sets of animals; random folds give higher
+accuracies than family-based or forward (younger animals) validation, because tested animals keep close
+relatives in the training set. If renf90.par has OPTION method VCE, every fold re-estimates the variance
+components; remove it to run BLUP with the (CO)VARIANCES of renf90.par.
 For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
 the full multi-trait model (only that trait's phenotype is masked in the test fold, the others stay observed),
 and predictive ability / bias / accuracy are reported per trait. \code{multivariate = 1} (the default) is the
@@ -72,15 +86,17 @@ single-trait analysis and behaves exactly as before.
 \examples{
 ## CVA with 5 independent runs dividing the data into 10 folds.
 \dontrun{
-run_cva(path_2_execs = "/path/to/bf90_execs/",
-        missing_value_code = -999,
-        random_effect_col = 3,
-        h2 = 0.5,
-        num_runs = 5,
-        num_folds = 10,
-        output_table_name = "example_run",
-        input_files_dir = ".",
-        output_files_dir = ".")
+cv <- run_cva(path_2_execs = "/path/to/bf90_execs/",
+              missing_value_code = -999,
+              random_effect_col = 3,
+              h2 = 0.5,
+              num_runs = 5,
+              num_folds = 10,
+              output_table_name = "example_run",
+              input_files_dir = "renumbered",
+              output_files_dir = "cva_results",
+              seed = 101919)
+cv$summary
 }
 
 }

@@ -102,7 +102,7 @@ run_renum <- function(path_2_execs = ".",
   
   # Run the command and log the output
   setwd(input_files_dir)
-  output <- execute_command(command = command_renum, logfile = "run_renum.log")
+  output <- execute_command(command = command_renum, logfile = "run_renum.log", outputs = "renf90.par")
   
   # Capture and print the log file content
   result <- if(file.exists("run_renum.log")) readLines("run_renum.log") else character()
@@ -135,8 +135,8 @@ run_renum <- function(path_2_execs = ".",
   # copy snp file
   if(snpfile != "not defined" && !file.exists(file.path(output_files_dir, basename(snpfile)))){
     snpfile <- normalizePath(snpfile)
-    file.symlink(base::file.path(snpfile), base::file.path(output_files_dir, basename(snpfile)))
-    file.symlink(paste0(base::file.path(snpfile),"_XrefID"), base::file.path(output_files_dir, paste0(basename(snpfile), "_XrefID")))
+    .link_or_copy(base::file.path(snpfile), base::file.path(output_files_dir, basename(snpfile)))   # copies where links are not allowed
+    .link_or_copy(paste0(base::file.path(snpfile),"_XrefID"), base::file.path(output_files_dir, paste0(basename(snpfile), "_XrefID")))
   }
   
   # copy map file (OPTION map_file), if referenced in the parameter file and present
@@ -145,7 +145,7 @@ run_renum <- function(path_2_execs = ".",
     map_name <- basename(trimws(sub(".*map_file", "", parfile[map_idx[1]])))
     map_src  <- file.path(input_files_dir, map_name)
     if(file.exists(map_src) && !file.exists(file.path(output_files_dir, map_name)))
-      file.symlink(normalizePath(map_src), file.path(output_files_dir, map_name))
+      .link_or_copy(normalizePath(map_src), file.path(output_files_dir, map_name))
   }
 
   # Return to past working directory

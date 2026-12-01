@@ -28,9 +28,12 @@
 #' @param which_weight optional postGSf90 OPTION which_weight value (the SNP-weight
 #'   formula). NULL uses the program default.
 #' @param snp_pvalue logical (default FALSE); if TRUE add OPTION snp_p_value to the
-#'   blupf90+ and postGSf90 steps so exact-GWAS p-values are produced (snp_sol column
-#'   var_a_hat), enabling p-value Manhattan and QQ plots. Slower and memory-heavy.
-#' @param return_iteration which iteration's SNP solutions to return. NULL = last.
+#'   blupf90+ and postGSf90 steps of iteration 1 only, so exact-GWAS p-values (snp_sol
+#'   column var_a_hat) come from ssGBLUP with equal SNP weights; p-values from weighted
+#'   iterations are not recommended. Enables p-value Manhattan and QQ plots. Slower and
+#'   memory-heavy.
+#' @param return_iteration which iteration's SNP solutions to return. NULL = the last
+#'   iteration, or iteration 1 when \code{snp_pvalue = TRUE}.
 #' @param verbose logical; if TRUE prints progress and the program logs.
 #'
 #' @return (invisibly) a list with: \code{snp_sol} (the returned iteration's SNP-solution
@@ -64,6 +67,7 @@ run_gwas <- function(path_2_execs,
   raw_par_file <- normalizePath(raw_par_file)
   if(!file.exists(raw_par_file)) stop("Parameter file not found: ", raw_par_file)
   if(iterations < 1) stop("'iterations' must be >= 1.")
+  path_2_execs <- normalizePath(path_2_execs)   # absolute, since the run changes into output_files_dir
   input_dir <- dirname(raw_par_file)
   if(!dir.exists(output_files_dir)) dir.create(output_files_dir, recursive = TRUE)
   output_files_dir <- normalizePath(output_files_dir)
@@ -98,8 +102,9 @@ run_gwas <- function(path_2_execs,
   say("run_gwas [preGS]: genotype QC ...")
   pre_par <- add_opt(par_lines, "saveCleanSNPs")
   pre_par <- pre_par[!grepl("OPTION[[:space:]]+missing", pre_par, ignore.case = TRUE)]  # preGSf90 rejects OPTION missing
-  writeLines(pre_par, "renf90.par")
-  run_pregs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir, verbose = FALSE)
+  writeLines(pre_par, "pregs.par")                                                  # own file: renf90.par keeps OPTION missing
+  run_pregs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
+            par_file = "pregs.par", verbose = FALSE)
   if(!file.exists(clean_snp)) stop("preGSf90 did not produce the cleaned SNP file '", clean_snp,
                                    "'. Check run_pregs.log in ", output_files_dir)
 
@@ -114,29 +119,31 @@ run_gwas <- function(path_2_execs,
   base_par <- add_opt(base_par, "no_quality_control")
   base_par <- c(base_par, "OPTION weightedG w")
   blup_par <- add_opt(base_par, "saveGInverse")                                    # blup: build+save weighted G-inverse
-  if(snp_pvalue) blup_par <- add_opt(blup_par, "snp_p_value")                      # store MME-inverse elements for exact-GWAS p-values
   writeLines(blup_par, "blup.par")
+  if(snp_pvalue) writeLines(add_opt(blup_par, "snp_p_value"), "blup_p.par")        # iteration 1: store MME-inverse elements for p-values
 
   postgs_par <- add_opt(base_par, "readGInverse")                                  # postGS: reuse the G-inverse
   postgs_par <- postgs_par[!grepl("OPTION[[:space:]]+missing", postgs_par, ignore.case = TRUE)]  # postGSf90 rejects OPTION missing
-  if(snp_pvalue) postgs_par <- add_opt(postgs_par, "snp_p_value")                  # compute p-values from the stored MME-inverse elements
   if(!is.null(windows_mbp))  postgs_par <- c(postgs_par, paste("OPTION windows_variance_mbp", windows_mbp))
   if(!is.null(windows_snp))  postgs_par <- c(postgs_par, paste("OPTION windows_variance", windows_snp))
   if(!is.null(which_weight)) postgs_par <- c(postgs_par, paste("OPTION which_weight", which_weight))
   writeLines(postgs_par, "postgs.par")
+  if(snp_pvalue) writeLines(add_opt(postgs_par, "snp_p_value"), "postgs_p.par")    # iteration 1: p-values from the stored elements
 
   ## 3. wssGBLUP iterations ---------------------------------------------------
   writeLines(as.character(rep(1, nsnp)), "w")                                      # iteration 1: equal weights (ssGBLUP)
   snp_sol_iters <- vector("list", iterations)
   for(i in seq_len(iterations)){
     say(sprintf("run_gwas [iter %d/%d]: blupf90+ + postGSf90 ...", i, iterations))
-    if(verbose) run_blup(path_2_execs, par_file = "blup.par")
-    else invisible(utils::capture.output(run_blup(path_2_execs, par_file = "blup.par")))
+    pv <- snp_pvalue && i == 1                                                     # p-values only from ssGBLUP (equal weights)
+    bp <- if(pv) "blup_p.par" else "blup.par"
+    run_blup(path_2_execs, input_files_dir = output_files_dir, par_file = bp, verbose = verbose)
     run_postgs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
-               par_file = "postgs.par", verbose = FALSE)
+               par_file = if(pv) "postgs_p.par" else "postgs.par", verbose = FALSE)
     if(!file.exists("snp_sol")) stop("postGSf90 did not produce 'snp_sol' at iteration ", i,
                                      ". Check run_postgs.log in ", output_files_dir)
-    ss <- .read_snp_sol("snp_sol")                                                # header-tolerant: keeps weights numeric
+    ss <- .name_snp_sol_opts(.read_snp_sol("snp_sol"),                            # header-tolerant: keeps weights numeric
+                             windows = !is.null(windows_mbp) || !is.null(windows_snp), pvalue = pv)  # columns from the options used
     file.copy("snp_sol", sprintf("snp_sol_iter%d", i), overwrite = TRUE)
     if(file.exists("windows_variance")) file.copy("windows_variance", sprintf("windows_variance_iter%d", i), overwrite = TRUE)
     snp_sol_iters[[i]] <- ss
@@ -144,8 +151,11 @@ run_gwas <- function(path_2_execs,
   }
 
   ## return -------------------------------------------------------------------
-  ri <- if(is.null(return_iteration)) iterations else return_iteration
-  snp_sol <- snp_sol_iters[[ri]]                                                  # already named by .read_snp_sol()
+  ri <- if(!is.null(return_iteration)) return_iteration else if(snp_pvalue) 1 else iterations
+  if(snp_pvalue && is.null(return_iteration) && iterations > 1)
+    say("run_gwas: p-values come from iteration 1 (equal SNP weights), so iteration 1 is returned; ",
+        "the weighted solutions are in snp_sol_iter", iterations, ".")
+  snp_sol <- snp_sol_iters[[ri]]                                                  # already named by .name_snp_sol_opts()
   wv <- file.path(output_files_dir, sprintf("windows_variance_iter%d", ri))
   say("run_gwas: done. ", iterations, " iteration(s); returning iteration ", ri, " (",
       nrow(snp_sol), " SNPs).")

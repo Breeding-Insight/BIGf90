@@ -103,7 +103,7 @@ test_that("multi-trait: matrix variances, per-trait columns, OPTIONAL and (CO)VA
                    animal = list(col = 1, class = "alpha")),
     random = 1, optional = "pe", pedigree_file = "p.ped",
     snp_file = "g.geno", covariances = matrix(c(1, 0.1, 0.1, 1), 2, 2),
-    options = "cat 0 0"
+    covariances_pe = diag(2), options = "cat 0 0"
   )
   expect_identical(res[match("TRAITS", res) + 1], "6 7")
   rv <- match("RESIDUAL_VARIANCE", res)
@@ -114,7 +114,23 @@ test_that("multi-trait: matrix variances, per-trait columns, OPTIONAL and (CO)VA
   expect_identical(res[match("OPTIONAL", res) + 1], "pe")
   cv <- match("(CO)VARIANCES", res)
   expect_identical(res[c(cv + 1, cv + 2)], c("1 0.1", "0.1 1"))
+  pe <- match("(CO)VARIANCES_PE", res)
+  expect_identical(res[c(pe + 1, pe + 2)], c("1 0", "0 1"))
   expect_true("OPTION cat 0 0" %in% res)
+})
+
+test_that("(CO)VARIANCES_PE / _MPE follow (CO)VARIANCES and need their OPTIONAL keyword", {
+  args <- list(datafile = "d.txt", traits = 6, residual_variance = 1,
+               effects = list(cg = list(col = 5, class = "alpha"), animal = list(col = 1, class = "alpha")),
+               random = 1, pedigree_file = "p.ped", covariances = 0.3)
+  res <- do.call(write_par, c(args, list(file = tempfile(fileext = ".par"), optional = "pe mpe",
+                                         covariances_pe = 0.1, covariances_mpe = 0.05)))
+  cv <- match("(CO)VARIANCES", res)
+  expect_identical(res[cv + 0:5], c("(CO)VARIANCES", "0.3", "(CO)VARIANCES_PE", "0.1", "(CO)VARIANCES_MPE", "0.05"))
+  expect_warning(do.call(write_par, c(args, list(file = tempfile(fileext = ".par"), optional = "pe"))),
+                 "covariances_pe")
+  expect_error(do.call(write_par, c(args, list(file = tempfile(fileext = ".par"), covariances_pe = 0.1))),
+               "needs optional")
 })
 
 test_that("fixed-effects-only model writes no RANDOM/FILE block", {

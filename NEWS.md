@@ -6,7 +6,7 @@
 * manhattan_plot() and qq_plot() gain gc_correct: single-parameter genomic-control correction that divides every chi-square by the genome-wide inflation factor lambda before recomputing p (Devlin and Roeder 1999); lambda is reported either way
 * New function qq_plot() to draw a QQ plot of the exact-GWAS p-values (a^2/var(a) ~ chi-square, Aguilar et al. 2019), overall or one panel per chromosome (per_chromosome = TRUE), reporting the genomic inflation factor lambda (median chi-square / 0.4549) for each
 * Both GWAS plotters accept a chromosomes = argument to subset chromosomes (e.g. 1:28 to drop a rank-coded / unmapped chromosome)
-* New function mcmc_diagnostics() for post-Gibbs MCMC convergence diagnostics via the coda package (Suggests): reads gibbsf90+ gibbs_samples (default, robust to a failed postgibbsf90) or postgibbsf90 postgibbs_samples, builds a coda mcmc object of the (co)variance components plus derived heritability, and reports autocorrelation, effective sample size, and the Geweke, Raftery-Lewis and Heidelberger-Welch diagnostics, writing a multi-page PDF (trace/density, autocorrelation, Geweke, cross-correlation, normal-QQ) and a text summary. Based on the CODA post-Gibbs workflow of Vallejo et al.
+* New function mcmc_diagnostics() for post-Gibbs MCMC convergence diagnostics via the coda package (Suggests): reads gibbsf90+ gibbs_samples (default, robust to a failed postgibbsf90) or postgibbsf90 postgibbs_samples, builds a coda mcmc object of the (co)variance components plus derived heritability, and reports autocorrelation, effective sample size, and the Geweke and Raftery-Lewis diagnostics, writing a multi-page PDF (trace/density, autocorrelation, Geweke, normal-QQ) and a text summary. Based on the CODA post-Gibbs workflow of Vallejo et al.
 * mcmc_diagnostics() now also returns a decision, not just plots: a per-parameter table (posterior mean/SD/median, 95% HPD interval, ESS, Geweke z, Raftery-Lewis dependence factor, and a converged/borderline/failed status), an overall converged flag (with a warning when any parameter fails), suggested run_gibbs() re-run settings (gibbs_iter/gibbs_burn/gibbs_keep from the Raftery-Lewis diagnostic), and the heritability posterior with a 95% HPD interval
 * Internal tidy-up: the package hooks (globalVariables, startup message) and the shared GWAS/reader helpers now live in a single R/utils.R (previous zzz.R and gwas_utils.R removed); no user-visible change
 * run_gwas() gains a snp_pvalue argument (default FALSE): set TRUE to add OPTION snp_p_value to the blupf90+ and postGSf90 steps, so snp_sol carries the SNP-solution variance (column var_a_hat) needed by qq_plot() and by manhattan_plot(statistic = "pvalue")
@@ -27,6 +27,16 @@
 * run_cva() gains a genotyped_only argument (default FALSE): set TRUE to restrict the whole analysis to the genotype+phenotype intersection - phenotyped-only records are dropped from training and genotyped-only animals are removed from the genotype file so G uses the intersection. Ignored for pedigree-only runs Genotyped IDs are read from the renumf90 <geno>_XrefID file; the argument is ignored for pedigree-only runs
 * run_cva() now reports, for genomic runs, how many phenotype records are genotyped (used for testing) versus phenotyped-only and genotyped-only (not used) - a warning when phenotyped animals lack a genotype, otherwise an informational message
 
+* CRAN preparation: functions that write files no longer default to the working directory. input_files_dir is now required in run_gibbs(), run_postgibbs(), run_pregs(), run_postgs(), run_predf() and mcmc_diagnostics(), and run_cva() needs input_files_dir and output_files_dir
+* run_blup() and run_predict() gain input_files_dir (the folder with renf90.par, where the program runs and writes its outputs) and verbose; they no longer use the current directory
+* clean_ebvs() gains input_files_dir (the folder with the solutions and renf90.inb files) and verbose
+* run_cva() returns (invisibly) a list with the results per run (runs) and their averages and SD (summary), prints them only when verbose = TRUE, and sets a seed only when seed is given (default NULL; give seed or call set.seed() for repeatable folds)
+* mcmc_diagnostics() draws the normal-QQ plots on screen only in an interactive session or when a graphics device is open, so batch runs no longer write Rplots.pdf
+* qq_plot(per_chromosome = TRUE, save_to = ...) no longer opens a new graphics device after closing the saved file
+* Fixed the manhattan_plot() and mcmc_diagnostics() help pages: an escaped percent sign broke the Rd files
+* write_par(), write_geno(), manhattan_plot() and qq_plot() have runnable examples
+* run_gwas() accepts a relative path_2_execs
+* run_cva() no longer warns "appending column names to file" when it writes the results table
 
 # BIGf90 0.4.0
 

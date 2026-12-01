@@ -2,8 +2,12 @@
 #'
 #' Draws a Manhattan plot directly from the postGSf90 outputs produced by
 #' \code{\link{run_postgs}} / \code{\link{run_gwas}}. Two y-axis statistics are
-#' supported: the proportion of additive genetic variance explained available from any
-#' genomic run, or \eqn{-\log_{10}(p)} from the exact-GWAS p-values, which need
+#' supported: the percentage of additive genetic variance explained, as postGSf90 writes it
+#' (needs OPTION windows_variance or windows_variance_mbp), or \eqn{-\log_{10}(p)} from
+#' the exact-GWAS p-values. Per SNP, the variance is that of the moving window of adjacent
+#' SNPs that starts at the SNP (snp_sol column 8), so the windows overlap and the values do
+#' not sum to 100%; per window it comes from the non-overlapping windows in
+#' \code{windows_variance}, which sum to 100%. The p-values need
 #' \code{OPTION snp_p_value} in the .par file (set snp_pvalue = TRUE in
 #' \code{\link{run_gwas}}). Points are drawn per SNP (\code{by = "snp"}, from
 #' \code{snp_sol}) or per non-overlapping window (\code{by = "window"}, from
@@ -20,8 +24,10 @@
 #'
 #' @param x one of: a directory holding the outputs (default "."); a path to a
 #'   \code{snp_sol} or \code{windows_variance} file; the list returned by
-#'   \code{\link{run_gwas}}; or an already-read snp_sol data frame.
-#' @param statistic y axis: "variance" (proportion of genetic variance explained,
+#'   \code{\link{run_gwas}}; or an already-read snp_sol data frame. A run_gwas() result
+#'   names the snp_sol columns from the options of the run; files, directories and data
+#'   frames are read by position (column 8 = % variance explained, column 9 = var(a_hat)).
+#' @param statistic y axis: "variance" (% of genetic variance explained,
 #'   default) or "pvalue" (\eqn{-\log_{10}(p)}; needs OPTION snp_p_value). Falls back
 #'   to variance when \code{by = "window"}.
 #' @param by "snp" for per-SNP points (default) or "window" for per-window points.
@@ -32,7 +38,7 @@
 #'   Defaults to "windows_variance".
 #' @param threshold reference line(s). NULL for none. A number (or numeric vector) draws
 #'   horizontal line(s) at those y values -- use this for the variance plot (e.g.
-#'   \code{threshold = 0.02}). For the p-value plot a character vector picks computed
+#'   \code{threshold = 1} for 1%). For the p-value plot a character vector picks computed
 #'   lines: "bonferroni" (\eqn{-\log_{10}(\alpha/m)}), "fdr" (Benjamini-Hochberg at
 #'   level \code{alpha}) and/or "meff" (Bonferroni on the effective number of tests,
 #'   needs \code{meff}). TRUE is shorthand for "bonferroni".
@@ -56,12 +62,27 @@
 #' @return (invisibly) the plotted data frame with columns \code{chr}, \code{pos}, the
 #'   plotted statistic \code{y} and the cumulative x coordinate \code{x_cum}.
 #' @references Vallejo RL et al. (2024) Aquaculture 586:740819. Aguilar I et al. (2019)
-#'   Front Genet 10:442. Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
+#'   Genet Sel Evol 51:28. Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
 #'   Devlin B, Roeder K (1999) Biometrics 55:997-1004.
 #' @examples
+#' # simulated snp_sol table, with the columns postGSf90 writes with
+#' # OPTION windows_variance and OPTION snp_p_value
+#' set.seed(1)
+#' n <- 600
+#' snp_sol <- data.frame(trait = 1, effect = 2, snp = seq_len(n),
+#'                       chr = rep(1:3, each = n / 3),
+#'                       pos = rep(seq(1e5, 3e7, length.out = n / 3), 3),
+#'                       snp_effect = rnorm(n, sd = 0.01), weight = 1,
+#'                       variance_explained = rexp(n, rate = 5),
+#'                       var_a_hat = 1e-4)
+#' snp_sol$snp_effect[250] <- 0.07           # one associated SNP on chromosome 2
+#' snp_sol$variance_explained[250] <- 3
+#' manhattan_plot(snp_sol, threshold = 1)                    # SNPs above 1% of the variance
+#' manhattan_plot(snp_sol, statistic = "pvalue", threshold = "bonferroni")
+#'
 #' \dontrun{
 #' g <- run_gwas(execs, "gwas.par", "gwas_run", iterations = 2, windows_mbp = 1)
-#' manhattan_plot(g, by = "window", threshold = 0.02)        # variance windows
+#' manhattan_plot(g, by = "window", threshold = 1)           # windows above 1% of the variance
 #' manhattan_plot("gwas_run", statistic = "pvalue",          # needs snp_pvalue = TRUE
 #'                threshold = c("bonferroni", "fdr"))
 #' }
@@ -116,8 +137,11 @@ manhattan_plot <- function(x = ".",
   } else {
     if (statistic == "pvalue")
       message("statistic = \"pvalue\" needs by = \"snp\"; plotting window variance instead.")
-    d$y  <- d$variance_explained
-    ylab <- "Proportion of genetic variance explained"
+    if (is.null(d$variance_explained))
+      stop("No variance-explained column in snp_sol: run postGSf90 with OPTION windows_variance or ",
+           "windows_variance_mbp (windows_snp / windows_mbp in run_gwas).")
+    d$y  <- d$variance_explained                                     # postGSf90 writes it in percent
+    ylab <- "% of genetic variance explained"
   }
   
   ## ---- order genomically and lay out a cumulative x axis ------------------

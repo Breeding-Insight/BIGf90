@@ -6,7 +6,7 @@
 \usage{
 run_postgs(
   path_2_execs,
-  input_files_dir = ".",
+  input_files_dir,
   output_files_dir = input_files_dir,
   par_file = "renf90.par",
   verbose = TRUE
@@ -15,7 +15,7 @@ run_postgs(
 \arguments{
 \item{path_2_execs}{path to a folder that holds the postGSf90 executable. This field should be in quotes "".}
 
-\item{input_files_dir}{directory with renf90.par, the solutions file and the genomic files. Defaults to ".".}
+\item{input_files_dir}{directory with renf90.par, the solutions file and the genomic files. postGSf90 runs in this directory.}
 
 \item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.}
 

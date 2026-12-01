@@ -6,7 +6,7 @@
 \usage{
 run_pregs(
   path_2_execs,
-  input_files_dir = ".",
+  input_files_dir,
   output_files_dir = input_files_dir,
   par_file = "renf90.par",
   verbose = TRUE
@@ -15,7 +15,7 @@ run_pregs(
 \arguments{
 \item{path_2_execs}{path to a folder that holds the preGSf90 executable. This field should be in quotes "".}
 
-\item{input_files_dir}{directory with renf90.par, the genotype file and its _XrefID. Defaults to ".".}
+\item{input_files_dir}{directory with renf90.par, the genotype file and its _XrefID. preGSf90 runs in this directory.}
 
 \item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.}
 

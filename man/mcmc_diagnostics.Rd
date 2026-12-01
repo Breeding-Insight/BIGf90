@@ -5,7 +5,7 @@
 \title{MCMC convergence diagnostics for a Gibbs variance-component run}
 \usage{
 mcmc_diagnostics(
-  input_files_dir = ".",
+  input_files_dir,
   random_effect = NULL,
   source = c("gibbs", "postgibbs"),
   genetic_col = 1,
@@ -16,7 +16,7 @@ mcmc_diagnostics(
 )
 }
 \arguments{
-\item{input_files_dir}{directory holding the sample file. Defaults to ".".}
+\item{input_files_dir}{directory holding the sample file.}
 
 \item{random_effect}{the effect number of the additive (animal) genetic effect,
 used to label the genetic variance and derive heritability. NULL skips the
@@ -44,8 +44,8 @@ combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
 (invisibly) a list with: \code{table} (the per-parameter data frame:
 mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
 \code{converged} (overall logical), \code{suggested} (a list of run_gibbs
-gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (mean,
-median, 95\\% HPD, MCSE, SD; or NULL), the raw \code{mcmc} object, the
+gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (data frame with
+one row per trait: mean, median, 95\% HPD, MCSE, SD; or NULL), the raw \code{mcmc} object, the
 \code{effective_size} / \code{geweke} / \code{raftery} diagnostics, the
 \code{stats_file} / \code{plot_file} paths, and \code{plot_files} (the per-set
 plot paths when \code{separate_plots = TRUE}, otherwise empty).
@@ -55,25 +55,32 @@ Runs post-Gibbs diagnostics on the MCMC samples from \code{\link{run_gibbs}} /
 \code{\link{run_postgibbs}} using the \pkg{coda} package. It returns a
 per-parameter convergence table, an overall pass/fail flag, a ready-to-use set
 of re-run settings for \code{\link{run_gibbs}}, and the heritability posterior
-with a 95\\% HPD interval.
+with a 95\% HPD interval.
 }
 \details{
 It builds a \code{coda} mcmc object from the sampled (co)variance components
 (and, when the genetic effect is identified via random_effect, the derived
 heritability). For each parameter it reports the posterior mean, SD and median,
-the 95\\% HPD interval, the effective sample size (ESS), the Geweke z and the
-Raftery-Lewis dependence factor, and a \code{status} of "converged",
+the 95\% HPD interval, the effective sample size (ESS), the Geweke z and the
+Raftery-Lewis dependence factor (per stored sample, so it does not grow with the
+thinning interval), and a \code{status} of "converged",
 "borderline" or "failed". A \code{warning} is emitted if any parameter has not
 converged. It also returns suggested \code{run_gibbs()} settings (burn-in, total
 iterations, thinning) from the Raftery-Lewis diagnostic, and the heritability
-posterior with a 95\\% HPD interval.
+posterior with a 95\% HPD interval (one row per trait for multi-trait models: the
+variance of the genetic effect over the sum of all (co)variances of that trait; a
+direct-maternal covariance counts once, covariances between traits are excluded). The
+samples in \code{gibbs_samples} start after
+the burn-in of the run, so the suggested burn-in adds the Raftery-Lewis burn-in to the
+one already used, and the suggested total length is never shorter than the current run.
 
 By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
-set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead. A
+set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead (single-trait
+models only: that file has no effect or trait labels). A
 multi-page PDF (trace/density, autocorrelation, Geweke and normal-QQ) is written
 to \code{output_dir}; the normal-QQ plots are also rendered to the active device
-(RStudio Plots pane when running interactively).
+(RStudio Plots pane when running interactively, or any graphics device already open).
 }
 \examples{
 \dontrun{

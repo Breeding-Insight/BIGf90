@@ -18,13 +18,19 @@
 #' that PLINK output made from a VCF sometimes carries the usable ID in the FID
 #' column (\code{id_col = 1}) instead, so check your file.
 #'
+#' The marker map written for preGSf90/postGSf90 has the header \code{SNP_ID CHR POS}
+#' that those programs require, and chromosomes must be whole numbers starting at 1.
+#' PLINK codes such as X, Y, MT or 0 (unplaced) stop the function unless
+#' \code{drop_unmapped = TRUE}, which removes those markers from both the genotype file
+#' and the map (recode them to numbers first to keep them).
+#'
 #' @param ped path to the PLINK .ped file (no header, whitespace-separated).
 #'   This field should be in quotes "".
 #' @param file path/name of the .geno file to create. This field should be in quotes "".
 #' @param map optional path to the matching PLINK .map file. When given it is used
 #'   to check that the number of loci equals the number of markers (its number of
 #'   rows) and to write a BLUPf90 marker map (see \code{map_out}).
-#' @param map_out optional path to write a BLUPf90 marker map (snp chr pos), built
+#' @param map_out optional path to write a BLUPf90 marker map (header SNP_ID CHR POS), built
 #'   from \code{map}. When \code{map} is provided and \code{map_out} is NULL, the
 #'   map is written automatically to the same path as \code{file} with a .mapout
 #'   extension. Set to NULL explicitly to skip only when \code{map} is also NULL.
@@ -44,15 +50,23 @@
 #'   longest ID + 1, so every row's dosage string starts at the same column.
 #' @param overwrite logical; if FALSE (default) the function stops when \code{file}
 #'   already exists.
+#' @param drop_unmapped logical (default FALSE); if TRUE, markers whose chromosome is not
+#'   a whole number >= 1 or whose position is not numeric are dropped (with a message)
+#'   instead of stopping. Needs \code{map}.
 #'
 #' @return (invisibly) a character vector of the animal IDs written, in file order.
 #' @examples
-#' \dontrun{
-#' # PLINK --recode12 ped (6 lead cols, two allele codes per locus, ID in col 2):
-#' write_geno(ped  = "ped012.ped",
-#'            file = "bf90_geno.txt",
-#'            map  = "ped012.map")   # marker map written to bf90_geno.mapout
-#' }
+#' # toy PLINK --recode12 ped (6 lead cols, two allele codes per locus, ID in col 2) and its map
+#' ped <- tempfile(fileext = ".ped")
+#' map <- tempfile(fileext = ".map")
+#' writeLines(c("fam1 A1 0 0 1 -9 1 1 1 2 2 2",
+#'              "fam1 A2 0 0 2 -9 2 2 1 2 1 1"), ped)
+#' writeLines(c("1 snp1 0 1000", "1 snp2 0 2000", "2 snp3 0 1500"), map)
+#' geno <- tempfile(fileext = ".geno")
+#' write_geno(ped  = ped,
+#'            file = geno,
+#'            map  = map)   # marker map written next to it, with a .mapout extension
+#' readLines(geno)
 #'
 #' @export
 write_geno <- function(file = NULL,
@@ -66,7 +80,8 @@ write_geno <- function(file = NULL,
                        missing = NA,
                        missing_code = 5,
                        id_width = NULL,
-                       overwrite = FALSE) {
+                       overwrite = FALSE,
+                       drop_unmapped = FALSE) {
   if(is.null(ped))  stop("Define the input .ped file in 'ped'.")
   if(is.null(file)) stop("Define the output .geno file name in 'file'.")
   if(!base::file.exists(ped)) stop(paste("Input ped file", ped, "was not found."))
@@ -119,10 +134,29 @@ write_geno <- function(file = NULL,
     if(nrow(map_tab) != n_snp)
       stop(paste0("Locus count mismatch: ", n_snp, " locus/loci in 'ped' but ",
                   nrow(map_tab), " marker(s) in 'map'. Check 'n_lead_cols'/'alleles_per_locus'."))
+
+    #### Chromosome / position checks (preGSf90: numeric chromosomes starting at 1) ####
+    chr <- suppressWarnings(as.numeric(map_tab[[1]]))
+    pos <- suppressWarnings(as.numeric(map_tab[[4]]))
+    bad <- is.na(chr) | chr < 1 | chr %% 1 != 0 | is.na(pos)
+    if(any(bad)) {
+      codes <- paste(utils::head(unique(map_tab[[1]][bad]), 8), collapse = ", ")
+      if(!drop_unmapped || all(bad))
+        stop(paste0(sum(bad), " of ", n_snp, " marker(s) have a chromosome that is not a whole number >= 1 or a ",
+                    "non-numeric position (chromosome codes: ", codes, "). preGSf90 needs numeric chromosomes ",
+                    "starting at 1: recode them", if(!all(bad)) ", or set drop_unmapped = TRUE to drop these markers", "."))
+      message("write_geno: dropping ", sum(bad), " marker(s) on chromosome(s) ", codes, " from the genotype file and the map.")
+      geno    <- geno[, !bad, drop = FALSE]
+      map_tab <- map_tab[!bad, , drop = FALSE]
+      n_snp   <- ncol(geno)
+    }
+
     if(is.null(map_out) || isTRUE(map_out)) map_out <- sub("\\.[^.]+$", ".mapout", file)
-    map_lines <- paste(map_tab[[2]], map_tab[[1]], map_tab[[4]])
+    map_lines <- c("SNP_ID CHR POS", paste(map_tab[[2]], map_tab[[1]], map_tab[[4]]))   # header required by preGSf90
     base::writeLines(map_lines, con = map_out)
     message("write_geno: wrote marker map to '", map_out, "'.")
+  } else if(drop_unmapped) {
+    stop("'drop_unmapped = TRUE' needs the PLINK .map in 'map'.")
   }
   geno_str <- apply(geno, 1, paste0, collapse = "")
   if(is.null(id_width)) id_width <- max(nchar(ids)) + 1

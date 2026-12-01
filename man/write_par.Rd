@@ -17,6 +17,8 @@ write_par(
   optional = NULL,
   residual_variance = NULL,
   covariances = NULL,
+  covariances_pe = NULL,
+  covariances_mpe = NULL,
   snp_file = NULL,
   missing_value = NULL,
   options = NULL,
@@ -61,10 +63,16 @@ scalar for one trait, or a matrix for multi-trait (one row per line).}
 \item{covariances}{starting (co)variance for the random effect, written under (CO)VARIANCES.
 Scalar or matrix. NULL to omit.}
 
+\item{covariances_pe}{(co)variance of the permanent-environment effect (\code{optional = "pe"}),
+written under (CO)VARIANCES_PE. Scalar or matrix. NULL to omit.}
+
+\item{covariances_mpe}{(co)variance of the maternal permanent-environment effect
+(\code{optional = "mpe"}), written under (CO)VARIANCES_MPE. Scalar or matrix. NULL to omit.}
+
 \item{snp_file}{genotype file written under SNP_FILE (inside the random-effect block). Leave
 NULL for a pedigree-only model.}
 
-\item{missing_value}{value written as "OPTION missing \if{html}{\out{<value>}}". Leave NULL to omit.}
+\item{missing_value}{value written as \verb{OPTION missing <value>}. Leave NULL to omit.}
 
 \item{options}{character vector of extra OPTION lines given WITHOUT the leading "OPTION "
 (e.g. c("callrate 0.9", "cat 0 0")).}
@@ -86,8 +94,8 @@ This function assembles the raw parameter file that you feed to \code{\link{run_
 , NOT the renf90.par file that RENUMF90 produces.
 It is built from the standard RENUMF90 blocks in order:
 DATAFILE, TRAITS, FIELDS_PASSED TO OUTPUT, WEIGHT(S), RESIDUAL_VARIANCE, the EFFECT
-blocks, the random-effect block, an optional SNP_FILE, an optional (CO)VARIANCES block
-and any OPTION lines.
+blocks, the random-effect block, an optional SNP_FILE, the optional (CO)VARIANCES,
+(CO)VARIANCES_PE and (CO)VARIANCES_MPE blocks and any OPTION lines.
 
 Effects are supplied as a named list. Each list name is the effect's label, written as the
 "#..." comment on its EFFECT line (a per-effect \code{comment} overrides it). Inside each
@@ -103,12 +111,12 @@ is always written last (it is moved to the end automatically, with a message, if
 earlier). RANDOM (with \code{random_type}) and an optional OPTIONAL line (e.g.
 \code{optional = "pe"} for a permanent-environment / repeatability term) belong to that effect
 block; they are followed by the separate pedigree block FILE / FILE_POS, then an optional
-SNP_FILE and an optional (CO)VARIANCES block. The order of OPTION lines is irrelevant to RENUMF90.
+SNP_FILE and the optional (CO)VARIANCES blocks. The order of OPTION lines is irrelevant to RENUMF90.
 }
 \examples{
-\dontrun{
 # two-trait repeatability model: animal + permanent environment, genomic
-write_par(file     = "act.par",
+par_file <- tempfile(fileext = ".par")
+write_par(file     = par_file,
           datafile = "act_act_auc.csv",
           traits   = c(6, 7),
           residual_variance = diag(2),
@@ -122,7 +130,8 @@ write_par(file     = "act.par",
           pedigree_file = "ponderosa.ped",
           snp_file      = "ponderosa_bulls.geno",
           covariances   = matrix(c(1, 0.1, 0.1, 1), 2, 2),
+          covariances_pe = diag(2),
           options       = "cat 0 0")
-}
+readLines(par_file)
 
 }

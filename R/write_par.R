@@ -6,8 +6,8 @@
 #' , NOT the renf90.par file that RENUMF90 produces. 
 #' It is built from the standard RENUMF90 blocks in order:
 #' DATAFILE, TRAITS, FIELDS_PASSED TO OUTPUT, WEIGHT(S), RESIDUAL_VARIANCE, the EFFECT
-#' blocks, the random-effect block, an optional SNP_FILE, an optional (CO)VARIANCES block
-#' and any OPTION lines.
+#' blocks, the random-effect block, an optional SNP_FILE, the optional (CO)VARIANCES,
+#' (CO)VARIANCES_PE and (CO)VARIANCES_MPE blocks and any OPTION lines.
 #'
 #' Effects are supplied as a named list. Each list name is the effect's label, written as the
 #' "#..." comment on its EFFECT line (a per-effect \code{comment} overrides it). Inside each
@@ -23,7 +23,7 @@
 #' earlier). RANDOM (with \code{random_type}) and an optional OPTIONAL line (e.g.
 #' \code{optional = "pe"} for a permanent-environment / repeatability term) belong to that effect
 #' block; they are followed by the separate pedigree block FILE / FILE_POS, then an optional
-#' SNP_FILE and an optional (CO)VARIANCES block. The order of OPTION lines is irrelevant to RENUMF90.
+#' SNP_FILE and the optional (CO)VARIANCES blocks. The order of OPTION lines is irrelevant to RENUMF90.
 #'
 #' @param file path/name of the .par file to create. This field should be in quotes "".
 #' @param datafile name of the data file written under DATAFILE. This field should be in quotes "".
@@ -48,9 +48,13 @@
 #'   scalar for one trait, or a matrix for multi-trait (one row per line).
 #' @param covariances starting (co)variance for the random effect, written under (CO)VARIANCES.
 #'   Scalar or matrix. NULL to omit.
+#' @param covariances_pe (co)variance of the permanent-environment effect (\code{optional = "pe"}),
+#'   written under (CO)VARIANCES_PE. Scalar or matrix. NULL to omit.
+#' @param covariances_mpe (co)variance of the maternal permanent-environment effect
+#'   (\code{optional = "mpe"}), written under (CO)VARIANCES_MPE. Scalar or matrix. NULL to omit.
 #' @param snp_file genotype file written under SNP_FILE (inside the random-effect block). Leave
 #'   NULL for a pedigree-only model.
-#' @param missing_value value written as "OPTION missing <value>". Leave NULL to omit.
+#' @param missing_value value written as `OPTION missing <value>`. Leave NULL to omit.
 #' @param options character vector of extra OPTION lines given WITHOUT the leading "OPTION "
 #'   (e.g. c("callrate 0.9", "cat 0 0")).
 #' @param fields_passed column position(s) written under FIELDS_PASSED TO OUTPUT (NULL = blank).
@@ -59,9 +63,9 @@
 #'
 #' @return (invisibly) the character vector of lines written to \code{file}.
 #' @examples
-#' \dontrun{
 #' # two-trait repeatability model: animal + permanent environment, genomic
-#' write_par(file     = "act.par",
+#' par_file <- tempfile(fileext = ".par")
+#' write_par(file     = par_file,
 #'           datafile = "act_act_auc.csv",
 #'           traits   = c(6, 7),
 #'           residual_variance = diag(2),
@@ -75,8 +79,9 @@
 #'           pedigree_file = "ponderosa.ped",
 #'           snp_file      = "ponderosa_bulls.geno",
 #'           covariances   = matrix(c(1, 0.1, 0.1, 1), 2, 2),
+#'           covariances_pe = diag(2),
 #'           options       = "cat 0 0")
-#' }
+#' readLines(par_file)
 #'
 #' @export
 write_par <- function(file = NULL,
@@ -91,6 +96,8 @@ write_par <- function(file = NULL,
                       optional = NULL,
                       residual_variance = NULL,
                       covariances = NULL,
+                      covariances_pe = NULL,
+                      covariances_mpe = NULL,
                       snp_file = NULL,
                       missing_value = NULL,
                       options = NULL,
@@ -112,6 +119,13 @@ write_par <- function(file = NULL,
     stop("'pedigree_file' is required when a random effect is set (see 'random').")
   if(!overwrite && file.exists(file))
     stop(paste("File", file, "already exists. Set overwrite = TRUE to replace it."))
+  opt_kw <- if(is.null(optional)) character() else unlist(strsplit(paste(optional, collapse = " "), "[[:space:]]+"))
+  if(!is.null(covariances_pe)  && !"pe"  %in% opt_kw) stop("'covariances_pe' needs optional = \"pe\".")
+  if(!is.null(covariances_mpe) && !"mpe" %in% opt_kw) stop("'covariances_mpe' needs optional = \"mpe\".")
+  if("pe"  %in% opt_kw && is.null(covariances_pe))
+    warning("optional includes 'pe' but no 'covariances_pe' was given for (CO)VARIANCES_PE.")
+  if("mpe" %in% opt_kw && is.null(covariances_mpe))
+    warning("optional includes 'mpe' but no 'covariances_mpe' was given for (CO)VARIANCES_MPE.")
 
   n_traits <- length(traits)
 
@@ -185,6 +199,8 @@ write_par <- function(file = NULL,
       lines <- c(lines, "FILE", pedigree_file, "FILE_POS", paste(pedigree_pos, collapse = " "))  # separate pedigree block
       if(!is.null(snp_file))    { lines <- c(lines, "SNP_FILE", snp_file); snp_done <- TRUE }
       if(!is.null(covariances))   lines <- c(lines, "(CO)VARIANCES", var_lines(covariances))
+      if(!is.null(covariances_pe))  lines <- c(lines, "(CO)VARIANCES_PE",  var_lines(covariances_pe))   # OPTIONAL pe
+      if(!is.null(covariances_mpe)) lines <- c(lines, "(CO)VARIANCES_MPE", var_lines(covariances_mpe))  # OPTIONAL mpe
     }
   }
 

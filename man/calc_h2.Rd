@@ -10,6 +10,7 @@ calc_h2(
   from_postmean = TRUE,
   postmean_file = "postmean",
   samples_file = "gibbs_samples",
+  trait = 1,
   verbose = TRUE
 )
 }
@@ -26,12 +27,14 @@ means (postmean), if FALSE read the gibbsf90+ samples (gibbs_samples) directly.}
 
 \item{samples_file}{name of the Gibbs sample file. Defaults to "gibbs_samples".}
 
+\item{trait}{trait number for multi-trait models. Defaults to 1.}
+
 \item{verbose}{logical; if TRUE prints the variance components and h2.}
 }
 \value{
 (invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2, only when
-reading samples; NA otherwise), \code{sigma_a}, \code{sigma_e}, \code{sigma_p} and
-\code{n_samples}.
+reading samples; NA otherwise), \code{sigma_a}, \code{sigma_e}, \code{sigma_p},
+\code{n_samples} and \code{trait}.
 }
 \description{
 Computes narrow-sense heritability from a Gibbs variance component run. By default it
@@ -42,7 +45,12 @@ raw variance-component samples written by gibbsf90+ (\code{gibbs_samples},
 -- which also avoids postgibbsf90's convergence-diagnostic step, that can crash on some
 chains and leave \code{postmean} empty. Heritability is \eqn{h^2 = \sigma^2_a /
 \sigma^2_p}, with \eqn{\sigma^2_a} the additive genetic variance of the animal effect
-and \eqn{\sigma^2_p} the sum of all variance components. This is for single-trait models.
+and \eqn{\sigma^2_p} the sum of all (co)variance components of the trait: every random
+effect and the residual, with a covariance between correlated effects of that trait
+(e.g. direct-maternal) counted once, as in the BLUPF90 maternal-model example;
+covariances between traits are not included. For multi-trait models choose the trait
+with \code{trait}. The postmean route handles uncorrelated random effects only; for
+correlated effects (e.g. direct-maternal) use \code{from_postmean = FALSE}.
 }
 \examples{
 \dontrun{

@@ -16,7 +16,8 @@ write_geno(
   missing = NA,
   missing_code = 5,
   id_width = NULL,
-  overwrite = FALSE
+  overwrite = FALSE,
+  drop_unmapped = FALSE
 )
 }
 \arguments{
@@ -29,7 +30,7 @@ This field should be in quotes "".}
 to check that the number of loci equals the number of markers (its number of
 rows) and to write a BLUPf90 marker map (see \code{map_out}).}
 
-\item{map_out}{optional path to write a BLUPf90 marker map (snp chr pos), built
+\item{map_out}{optional path to write a BLUPf90 marker map (header SNP_ID CHR POS), built
 from \code{map}. When \code{map} is provided and \code{map_out} is NULL, the
 map is written automatically to the same path as \code{file} with a .mapout
 extension. Set to NULL explicitly to skip only when \code{map} is also NULL.}
@@ -57,6 +58,10 @@ longest ID + 1, so every row's dosage string starts at the same column.}
 
 \item{overwrite}{logical; if FALSE (default) the function stops when \code{file}
 already exists.}
+
+\item{drop_unmapped}{logical (default FALSE); if TRUE, markers whose chromosome is not
+a whole number >= 1 or whose position is not numeric are dropped (with a message)
+instead of stopping. Needs \code{map}.}
 }
 \value{
 (invisibly) a character vector of the animal IDs written, in file order.
@@ -80,13 +85,24 @@ the genotypes. The animal ID is taken from \code{id_col} (column 2, the PLINK
 IID, by default) and must match the IDs in your data and pedigree files -- note
 that PLINK output made from a VCF sometimes carries the usable ID in the FID
 column (\code{id_col = 1}) instead, so check your file.
+
+The marker map written for preGSf90/postGSf90 has the header \code{SNP_ID CHR POS}
+that those programs require, and chromosomes must be whole numbers starting at 1.
+PLINK codes such as X, Y, MT or 0 (unplaced) stop the function unless
+\code{drop_unmapped = TRUE}, which removes those markers from both the genotype file
+and the map (recode them to numbers first to keep them).
 }
 \examples{
-\dontrun{
-# PLINK --recode12 ped (6 lead cols, two allele codes per locus, ID in col 2):
-write_geno(ped  = "ped012.ped",
-           file = "bf90_geno.txt",
-           map  = "ped012.map")   # marker map written to bf90_geno.mapout
-}
+# toy PLINK --recode12 ped (6 lead cols, two allele codes per locus, ID in col 2) and its map
+ped <- tempfile(fileext = ".ped")
+map <- tempfile(fileext = ".map")
+writeLines(c("fam1 A1 0 0 1 -9 1 1 1 2 2 2",
+             "fam1 A2 0 0 2 -9 2 2 1 2 1 1"), ped)
+writeLines(c("1 snp1 0 1000", "1 snp2 0 2000", "2 snp3 0 1500"), map)
+geno <- tempfile(fileext = ".geno")
+write_geno(ped  = ped,
+           file = geno,
+           map  = map)   # marker map written next to it, with a .mapout extension
+readLines(geno)
 
 }

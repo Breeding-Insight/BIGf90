@@ -12,7 +12,7 @@
 #' beforehand so the renf90 files and the genotype \code{_XrefID} are present.
 #'
 #' @param path_2_execs path to a folder that holds the preGSf90 executable. This field should be in quotes "".
-#' @param input_files_dir directory with renf90.par, the genotype file and its _XrefID. Defaults to ".".
+#' @param input_files_dir directory with renf90.par, the genotype file and its _XrefID. preGSf90 runs in this directory.
 #' @param output_files_dir directory to store the results. Defaults to \code{input_files_dir}.
 #' @param par_file name of the parameter file to run. Defaults to "renf90.par".
 #' @param verbose logical; if TRUE prints the command and the log.
@@ -29,7 +29,7 @@
 #'
 #' @export
 run_pregs <- function(path_2_execs,
-                      input_files_dir = ".",
+                      input_files_dir,
                       output_files_dir = input_files_dir,
                       par_file = "renf90.par",
                       verbose = TRUE) {

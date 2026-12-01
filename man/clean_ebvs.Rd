@@ -8,7 +8,9 @@ clean_ebvs(
   random_effect_col,
   solutions_output_name,
   multivariate = 1,
-  trait_names = NULL
+  trait_names = NULL,
+  input_files_dir = ".",
+  verbose = TRUE
 )
 }
 \arguments{
@@ -22,10 +24,15 @@ against the number of traits actually present in the solutions file.}
 
 \item{trait_names}{optional character vector of names for the per-trait EBV columns (multi-trait only),
 in trait order. Defaults to EBV_1, EBV_2, ...}
+
+\item{input_files_dir}{directory with the solutions file and renf90.inb (the folder where run_blup or run_gibbs
+ran). Defaults to the current directory.}
+
+\item{verbose}{logical; if TRUE prints the name of the output file.}
 }
 \value{
-a tab-separated file with the original id and ebv(s): two columns for a single trait, or ID plus one
-column per trait for a multi-trait model.
+(invisibly) a data frame with the original id and ebv(s): two columns for a single trait, or ID plus one
+column per trait for a multi-trait model. The same table is written to \code{solutions_output_name}.
 }
 \description{
 This function formats BLUP solutions.
@@ -35,12 +42,15 @@ This function cleans and formats the raw solutions file produced by blupf90+ (or
 solutions of the random (animal) effect (the ebvs) and matching the renumf90-processed ID back to the
 original ID for each individual. For a single-trait model it writes two columns, ID and EBV. For a
 multi-trait model (\code{multivariate} > 1) it keeps the trait dimension and writes one EBV column per
-trait (ID, EBV_1, EBV_2, ...).
+trait (ID, EBV_1, EBV_2, ...). A solutions file with more than one trait is always written that way,
+with a warning if \code{multivariate} is left at 1.
 }
 \examples{
 \dontrun{
-clean_ebvs(3, "my_clean_ebvs")                    # single trait -> ID, EBV
-clean_ebvs(3, "my_clean_ebvs", multivariate = 3)  # 3 traits    -> ID, EBV_1, EBV_2, EBV_3
+# single trait -> ID, EBV
+clean_ebvs(3, "my_clean_ebvs", input_files_dir = "renumbered")
+# 3 traits -> ID, EBV_1, EBV_2, EBV_3
+clean_ebvs(3, "my_clean_ebvs", multivariate = 3, input_files_dir = "renumbered")
 }
 
 }

@@ -4,26 +4,33 @@
 #' \code{\link{run_postgibbs}} using the \pkg{coda} package. It returns a
 #' per-parameter convergence table, an overall pass/fail flag, a ready-to-use set
 #' of re-run settings for \code{\link{run_gibbs}}, and the heritability posterior
-#' with a 95\% HPD interval.
+#' with a 95% HPD interval.
 #'
 #' It builds a \code{coda} mcmc object from the sampled (co)variance components
 #' (and, when the genetic effect is identified via random_effect, the derived
 #' heritability). For each parameter it reports the posterior mean, SD and median,
-#' the 95\% HPD interval, the effective sample size (ESS), the Geweke z and the
-#' Raftery-Lewis dependence factor, and a \code{status} of "converged",
+#' the 95% HPD interval, the effective sample size (ESS), the Geweke z and the
+#' Raftery-Lewis dependence factor (per stored sample, so it does not grow with the
+#' thinning interval), and a \code{status} of "converged",
 #' "borderline" or "failed". A \code{warning} is emitted if any parameter has not
 #' converged. It also returns suggested \code{run_gibbs()} settings (burn-in, total
 #' iterations, thinning) from the Raftery-Lewis diagnostic, and the heritability
-#' posterior with a 95\% HPD interval.
+#' posterior with a 95% HPD interval (one row per trait for multi-trait models: the
+#' variance of the genetic effect over the sum of all (co)variances of that trait; a
+#' direct-maternal covariance counts once, covariances between traits are excluded). The
+#' samples in \code{gibbs_samples} start after
+#' the burn-in of the run, so the suggested burn-in adds the Raftery-Lewis burn-in to the
+#' one already used, and the suggested total length is never shorter than the current run.
 #'
 #' By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 #' postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
-#' set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead. A
+#' set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead (single-trait
+#' models only: that file has no effect or trait labels). A
 #' multi-page PDF (trace/density, autocorrelation, Geweke and normal-QQ) is written
 #' to \code{output_dir}; the normal-QQ plots are also rendered to the active device
-#' (RStudio Plots pane when running interactively).
+#' (RStudio Plots pane when running interactively, or any graphics device already open).
 #'
-#' @param input_files_dir directory holding the sample file. Defaults to ".".
+#' @param input_files_dir directory holding the sample file.
 #' @param random_effect the effect number of the additive (animal) genetic effect,
 #'   used to label the genetic variance and derive heritability. NULL skips the
 #'   labelling / heritability (diagnostics still run on the raw components).
@@ -43,8 +50,8 @@
 #' @return (invisibly) a list with: \code{table} (the per-parameter data frame:
 #'   mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
 #'   \code{converged} (overall logical), \code{suggested} (a list of run_gibbs
-#'   gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (mean,
-#'   median, 95\% HPD, MCSE, SD; or NULL), the raw \code{mcmc} object, the
+#'   gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (data frame with
+#'   one row per trait: mean, median, 95% HPD, MCSE, SD; or NULL), the raw \code{mcmc} object, the
 #'   \code{effective_size} / \code{geweke} / \code{raftery} diagnostics, the
 #'   \code{stats_file} / \code{plot_file} paths, and \code{plot_files} (the per-set
 #'   plot paths when \code{separate_plots = TRUE}, otherwise empty).
@@ -59,7 +66,7 @@
 #' }
 #'
 #' @export
-mcmc_diagnostics <- function(input_files_dir = ".",
+mcmc_diagnostics <- function(input_files_dir,
                              random_effect = NULL,
                              source = c("gibbs", "postgibbs"),
                              genetic_col = 1,
@@ -80,22 +87,30 @@ mcmc_diagnostics <- function(input_files_dir = ".",
     g <- .read_gibbs_matrix(file.path(input_files_dir, "gibbs_samples"))
     V <- g$values
     if (!is.null(random_effect)) {
-      gi <- which(vapply(g$desc, function(d)
-        length(d) >= 3 && !is.na(d[2]) && d[2] > 0 && d[2] == d[3] && d[2] == random_effect, logical(1)))
-      if (length(gi)) colnames(V)[gi[1]] <- "genetic_var"
+      # per-trait heritability from the descriptors (eff1 eff2 trt1 trt2); label the genetic variance(s)
+      h2s <- .gibbs_h2(V, g$desc, random_effect)
+      gi  <- which(g$desc$eff1 == random_effect & g$desc$eff2 == random_effect & g$desc$trt1 == g$desc$trt2)
+      if (ncol(h2s) == 1) {
+        colnames(V)[gi[1]] <- "genetic_var"
+        V <- cbind(V, heritability = h2s[, 1])
+      } else {
+        colnames(V)[gi] <- paste0("genetic_var_t", g$desc$trt1[gi])
+        colnames(h2s)   <- paste0("heritability_", colnames(h2s))
+        V <- cbind(V, h2s)
+      }
     }
   } else {
     g <- .read_postgibbs_matrix(file.path(input_files_dir, "postgibbs_samples"))
     V <- g$values
     if (genetic_col >= 1 && genetic_col <= ncol(V)) colnames(V)[genetic_col] <- "genetic_var"
+    is_var <- grepl("var", colnames(V))                         # single-trait: every column is a variance
+    if ("genetic_var" %in% colnames(V) && sum(is_var) >= 2)
+      V <- cbind(V, heritability = V[, "genetic_var"] / rowSums(V[, is_var, drop = FALSE]))
   }
   rounds <- g$rounds
   if (nrow(V) < 10) stop("Too few samples (", nrow(V), ") for diagnostics.")
   
-  ## ---- derived heritability + drop constant columns ------------------------
-  is_var <- grepl("var", colnames(V)) & !grepl("^cov", colnames(V))
-  if ("genetic_var" %in% colnames(V) && sum(is_var) >= 2)
-    V <- cbind(V, heritability = V[, "genetic_var"] / rowSums(V[, is_var, drop = FALSE]))
+  ## ---- drop constant columns -----------------------------------------------
   const <- apply(V, 2, function(z) !is.finite(stats::sd(z)) || stats::sd(z) == 0)
   if (any(const)) {
     if (verbose) base::message("mcmc_diagnostics: dropping constant parameter(s): ",
@@ -115,13 +130,13 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   smry <- summary(S)
   ess  <- coda::effectiveSize(S)
   gew  <- coda::geweke.diag(S)
-  raf  <- try(coda::raftery.diag(S), silent = TRUE)
+  raf  <- try(coda::raftery.diag(coda::mcmc(V)), silent = TRUE)   # on the stored samples: I does not grow with the thinning interval
   st <- smry$statistics; if (is.null(dim(st))) { st <- t(as.matrix(st)); rownames(st) <- nm }
   qt <- smry$quantiles;  if (is.null(dim(qt))) { qt <- t(as.matrix(qt)); rownames(qt) <- nm }
   hpd <- coda::HPDinterval(S, prob = 0.95)
   gz  <- gew$z
   
-  ## Raftery-Lewis burn-in (M), total (N), dependence factor (I)
+  ## Raftery-Lewis burn-in (M) and total (N) converted to rounds; dependence factor (I) per stored sample
   rI <- stats::setNames(rep(NA_real_, np), nm); rM <- NA_real_; rN <- NA_real_
   # resmatrix is a character message ("you need a sample size of at least ...") when the chain
   # is too short for Raftery-Lewis; require a numeric matrix so that case is skipped, not coerced.
@@ -131,7 +146,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
             "(raftery_I reported as NA). All other diagnostics still ran.", call. = FALSE)
   if (raf_ok) {
     rm <- raf$resmatrix; if (is.null(dim(rm))) rm <- matrix(rm, nrow = 1, dimnames = list(nm[1], names(rm)))
-    rI[rownames(rm)] <- rm[, 4]; rM <- max(rm[, 1], na.rm = TRUE); rN <- max(rm[, 2], na.rm = TRUE)
+    rI[rownames(rm)] <- rm[, 4]; rM <- max(rm[, 1], na.rm = TRUE) * thin; rN <- max(rm[, 2], na.rm = TRUE) * thin
   }
   
   ## ---- per-parameter verdict + table ---------------------------------------
@@ -150,18 +165,26 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   converged <- all(status == "converged")
   
   ## ---- suggested run_gibbs re-run (Raftery-Lewis) --------------------------
+  # gibbs_samples starts after the burn-in already used (first stored round = burn-in + thin):
+  # add the Raftery-Lewis burn-in to it and never suggest a shorter run than the current one
   suggested <- NULL
-  if (raf_ok && is.finite(rN))
-    suggested <- list(gibbs_iter = as.integer(ceiling(rN)),
-                      gibbs_burn = as.integer(ceiling(rM)),
-                      gibbs_keep = as.integer(max(ceiling(max(rI, na.rm = TRUE)), as.numeric(thin))))
+  if (raf_ok && is.finite(rN)) {
+    burn_used <- if (length(rounds)) max(0, rounds[1] - thin) else 0
+    burn_new  <- burn_used + rM
+    iter_new  <- max(if (length(rounds)) rounds[length(rounds)] else 0, burn_new + (rN - rM))
+    suggested <- list(gibbs_iter = as.integer(ceiling(iter_new)),
+                      gibbs_burn = as.integer(ceiling(burn_new)),
+                      gibbs_keep = as.integer(thin * max(1, round(max(rI, na.rm = TRUE)))))   # stored interval x rounded I (rule of thumb)
+  }
   
   ## ---- heritability posterior with a 95% HPD interval ----------------------
   heritability <- NULL
-  if ("heritability" %in% nm)
-    heritability <- list(mean = st["heritability", "Mean"], median = qt["heritability", "50%"],
-                         hpd_low = hpd["heritability", 1], hpd_high = hpd["heritability", 2],
-                         mcse = st["heritability", "Time-series SE"], sd = st["heritability", "SD"])
+  hn <- grep("^heritability", nm, value = TRUE)                  # "heritability" or "heritability_t1", ...
+  if (length(hn))
+    heritability <- data.frame(trait = if (length(hn) == 1) 1L else as.integer(sub("^heritability_t", "", hn)),
+                               mean = st[hn, "Mean"], median = qt[hn, "50%"],
+                               hpd_low = hpd[hn, 1], hpd_high = hpd[hn, 2],
+                               mcse = st[hn, "Time-series SE"], sd = st[hn, "SD"], row.names = NULL)
   
   if (!converged)
     warning("MCMC not converged for: ",
@@ -189,8 +212,8 @@ mcmc_diagnostics <- function(input_files_dir = ".",
                          suggested$gibbs_iter, suggested$gibbs_burn, suggested$gibbs_keep)), con)
   if (!is.null(heritability))
     writeLines(c("", "== Heritability ==",
-                 sprintf("mean = %.4f ; median = %.4f ; 95%% HPD = [%.4f, %.4f]",
-                         heritability$mean, heritability$median,
+                 sprintf("trait %d: mean = %.4f ; median = %.4f ; 95%% HPD = [%.4f, %.4f]",
+                         heritability$trait, heritability$mean, heritability$median,
                          heritability$hpd_low, heritability$hpd_high)), con)
   close(con)
   
@@ -261,10 +284,13 @@ mcmc_diagnostics <- function(input_files_dir = ".",
     }
   }
 
-  ## QQ also rendered to the active device (RStudio Plots pane)
-  op_screen <- graphics::par(no.readonly = TRUE)
-  on.exit(graphics::par(op_screen), add = TRUE)
-  plt_qq()
+  ## QQ also rendered to the active device (RStudio Plots pane); skipped in a
+  ## non-interactive session with no open device, so no Rplots.pdf is written
+  if (interactive() || grDevices::dev.cur() > 1) {
+    op_screen <- graphics::par(no.readonly = TRUE)
+    on.exit(graphics::par(op_screen), add = TRUE)
+    plt_qq()
+  }
   
   if (verbose) {
     base::message(sprintf("mcmc_diagnostics: %s (%d/%d parameters). ESS(min) = %.0f.",
