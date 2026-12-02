@@ -361,8 +361,12 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
 
 # Posterior means from a postgibbsf90 'postmean' file: blocks headed
 # "G matrix for effect = <effect number(s)>" and "R matrix", each followed by its square
-# matrix. Correlated effects ("= 3 4") are parsed as integers (CH-2).
-.read_postmean_vc <- function(path) {
+# matrix. postgibbsf90 names a group of correlated effects by its FIRST effect only: a
+# direct-maternal group (effects 2 and 3) is printed as "G matrix for effect = 2" followed by
+# a 2 x 2 matrix. So the number of traits is taken from the R matrix, and when a G matrix is
+# larger than (effects in its header) x (traits), the group's effects are taken from the
+# RANDOM_GROUP lines of renf90.par in the same folder (CH-1, CH-2).
+.read_postmean_vc <- function(path, par_file = file.path(dirname(path), "renf90.par")) {
   if(!file.exists(path)) stop("Posterior-mean file not found: ", path)
   blocks <- list(); cur <- 0L
   for(ln in readLines(path)) {
@@ -380,6 +384,27 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
   if(!length(blocks))
     stop("Could not parse any variance components from ", path,
          " (it may be empty if postgibbsf90 failed). Set from_postmean = FALSE to read the Gibbs samples.")
+  is_r <- vapply(blocks, function(b) identical(b$effects, 0L), logical(1))
+  if(sum(is_r) != 1) stop("Expected one 'R matrix' block in ", path, ".")
+  nt <- round(sqrt(length(blocks[[which(is_r)]]$values)))
+  groups <- NULL
+  if(file.exists(par_file)) {
+    pl <- readLines(par_file)
+    groups <- lapply(grep("^\\s*RANDOM_GROUP\\s*$", pl), function(i)
+      suppressWarnings(as.integer(strsplit(trimws(pl[i + 1]), "\\s+")[[1]])))
+  }
+  for(i in which(!is_r)) {
+    b <- blocks[[i]]; k <- round(sqrt(length(b$values)))
+    if(k == length(b$effects) * nt) next
+    g <- Filter(function(x) length(x) && !anyNA(x) && x[1] == b$effects[1] && length(x) * nt == k, groups)
+    if(length(g) != 1)
+      stop("The G matrix for effect ", paste(b$effects, collapse = " "), " in ", path, " is ", k, " x ", k,
+           ", which does not fit ", nt, " trait(s), and ",
+           if(is.null(groups)) paste0("renf90.par was not found next to it (", par_file, ")")
+           else "no RANDOM_GROUP in renf90.par starts with that effect",
+           ", so its effects are unknown. Use from_postmean = FALSE to read the Gibbs samples.")
+    blocks[[i]]$effects <- g[[1]]
+  }
   .vc_from_blocks(blocks, path)
 }
 

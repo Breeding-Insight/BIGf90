@@ -29,11 +29,19 @@ test_that("direct-maternal h2 uses Willham's phenotypic variance in every functi
   expect_equal(h_s$sigma_p, mean(rowSums(V)))
   expect_equal(dg$table$parameter[1:4], c("genetic_var", "cov_2_3", "var_eff3", "residual_var"))
 
+  # postgibbsf90 names the direct-maternal group by its first effect only (format of a real postmean)
+  writeLines(c(" G matrix for effect =           2", "  0.30000     -0.60000E-01",
+               " -0.60000E-01  0.20000    ", " R matrix", "  0.50000    "), file.path(d, "postmean"))
+  expect_error(calc_h2(2, d, verbose = FALSE), "renf90.par was not found")   # 2 x 2 block, 1 trait: effects unknown
+  writeLines(c("RANDOM_RESIDUAL VALUES", "  0.50000", " RANDOM_GROUP", "     2     3", " RANDOM_TYPE",
+               " add_an_upginb", " FILE", "renadd02.ped", "(CO)VARIANCES", "  0.30000  -0.06000",
+               " -0.06000   0.20000"), file.path(d, "renf90.par"))
+  h_p <- calc_h2(random_effect = 2, input_files_dir = d, verbose = FALSE)        # effects 2 3 from renf90.par
+  expect_equal(h_p$h2, 0.30 / 0.94)                    # e89625e gave 0.30 / 0.80 (maternal terms dropped)
+  expect_equal(calc_h2(2, d, cov_weight = 0, verbose = FALSE)$h2, 0.30 / 1.00)
   writeLines(c(" G matrix for effect =           2           3", "  0.30000     -0.60000E-01",
                " -0.60000E-01  0.20000    ", " R matrix", "  0.50000    "), file.path(d, "postmean"))
-  h_p <- calc_h2(random_effect = 2, input_files_dir = d, verbose = FALSE)        # CH-2: "= 2 3" parsed
-  expect_equal(h_p$h2, 0.30 / 0.94)                    # v1.0.2 gave 0.30 / 0.80 (maternal terms dropped)
-  expect_equal(calc_h2(2, d, cov_weight = 0, verbose = FALSE)$h2, 0.30 / 1.00)
+  expect_equal(calc_h2(2, d, verbose = FALSE)$h2, 0.30 / 0.94)                  # CH-2: "= 2 3" also read
 })
 
 test_that("a covariance stored in both triangles is counted once", {
