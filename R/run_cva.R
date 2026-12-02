@@ -23,10 +23,11 @@
 #'   not a data-file column. Called \code{random_effect_col} before 1.1.0.
 #' @param random_effect_col deprecated name of \code{animal_effect}; still accepted with a warning, and
 #'   removed in BIGf90 2.0.0.
-#' @param h2 estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
+#' @param h2 estimate of narrow-sense heritability (greater than 0, at most 1). Used to calculate accuracy of ebvs. A single value when
 #'   \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.
 #' @param num_runs Number of independent cross-validation runs to be performed.
-#' @param num_folds Number of folds to be generated within each independent run.
+#' @param num_folds Number of folds to be generated within each independent run: a whole number from 2 to the
+#'   number of animals that can be tested.
 #' @param multivariate number of traits in the model. Default 1 = single-trait CVA (unchanged). A value greater
 #'   than 1 validates each of the traits in turn within the multi-trait model and reports results per trait.
 #' @param mask_traits multi-trait only: "all" (default) masks every trait of the validation animals; "target" masks
@@ -44,7 +45,8 @@
 #'
 #' @return (invisibly) a list with \code{summary} (averages over runs) and \code{runs} (one row per run),
 #'   data frames of predictive ability, dispersion (b1), mean bias and accuracy of the ebvs (per trait when
-#'   multivariate > 1), and \code{file}, the path of the results file. The same tables are written to
+#'   multivariate > 1) at full precision, and \code{file}, the path of the results file. The file and the
+#'   console show the values rounded to 3 decimals; averages are taken before rounding. The same tables are written to
 #'   \code{output_table_name} in \code{output_files_dir} (space-separated, with the parameters used). Versions
 #'   before 1.1.0 labelled the dispersion slope "bias" and returned nothing.
 #' @import dplyr
@@ -101,6 +103,10 @@ run_cva <- function(missing_value_code = NULL,
   if(is.null(h2)) stop("Specify h2")
   if(is.null(num_runs)) stop("Specify num_runs")
   if(is.null(num_folds)) stop("Specify num_folds")
+  whole <- function(x, min) length(x) == 1 && is.numeric(x) && is.finite(x) && x == round(x) && x >= min   # CV-16
+  if(!whole(num_runs, 1))  stop("'num_runs' must be a whole number >= 1.")
+  if(!whole(num_folds, 2)) stop("'num_folds' must be a whole number >= 2.")
+  if(!is.numeric(h2) || anyNA(h2) || any(h2 <= 0 | h2 > 1)) stop("'h2' must be greater than 0 and at most 1.")
 
   # Multi-trait bookkeeping. multivariate = number of traits; single-trait (=1) is the t = 1 special case.
   n_traits <- as.integer(multivariate)
@@ -227,8 +233,8 @@ run_cva <- function(missing_value_code = NULL,
     if(base::file.exists(xref)){
       xref_tab <- utils::read.table(xref, header = FALSE, stringsAsFactors = FALSE)   # V1 renumbered, V2 original
       geno_ids <- base::as.character(xref_tab[[1]])
-      dat_tab  <- utils::read.table("renf90.dat", sep = " ", header = FALSE)               # sep=" " matches bf90_phenos (renf90.dat has a leading space); same row order as readLines
-      dat_id   <- base::as.character(dat_tab[, -1, drop = FALSE][[id_pos]]) # animal id per phenotype record
+      dat_tab  <- utils::read.table("renf90.dat", header = FALSE)        # any whitespace (CV-11); same row order as readLines
+      dat_id   <- base::as.character(dat_tab[[id_pos]])                  # animal id per phenotype record
       is_geno  <- dat_id %in% geno_ids
       n_pheno  <- base::length(dat_id)
       n_used   <- base::sum(is_geno)                                 # genotyped + phenotyped (used for testing)
@@ -325,8 +331,10 @@ run_cva <- function(missing_value_code = NULL,
   } else reuse_files <- NULL
 
   # Read and preprocess the phenotype data
-  bf90_phenos <- utils::read.table(data_file_name, sep = " ", header = FALSE) %>%   # training set (all animals, or genotyped-only when genotyped_only = TRUE)
-    dplyr::select(-1)
+  # Training set (all animals, or genotyped-only when genotyped_only = TRUE). Fields are split on any
+  # whitespace (CV-11): sep = " " assumed exactly one leading space and single spaces, and any other
+  # spacing shifted every column (traits and animal IDs).
+  bf90_phenos <- utils::read.table(data_file_name, header = FALSE)
 
   # Pool of animals eligible to be TESTED (masked): genotyped animals for genomic
   # runs, all animals for pedigree-only runs. Non-genotyped animals are never
@@ -345,6 +353,9 @@ run_cva <- function(missing_value_code = NULL,
   # partition is reused for every trait.
   pool_has_obs <- base::Reduce(`|`, base::lapply(traits, function(t) is_observed(fold_pool[[t]])))
   pool_ids     <- base::unique(fold_pool[[id_pos]][pool_has_obs])
+  if(base::length(pool_ids) < num_folds)                                          # CV-16
+    stop("num_folds = ", num_folds, " but only ", base::length(pool_ids), " animals can be tested",
+         if(!is.null(geno_ids)) " (genotyped, with an observed record)" else " (with an observed record)", ".")
   folds <- base::lapply(base::seq_len(num_runs), function(r) animal_folds(pool_ids, num_folds))
 
   # y* (corrected phenotype) for every trait, read once from the full-data predictf90 output
@@ -449,15 +460,15 @@ run_cva <- function(missing_value_code = NULL,
         ystar_correlations[i] <- dispersion_list[i] <- mean_bias_list[i] <- accuracy_list[i] <- NA_real_
         next
       }
-      ystar_correlations[i] <- base::round(stats::cor(ystar$V4, ystar$V2), 3)
+      ystar_correlations[i] <- stats::cor(ystar$V4, ystar$V2)          # unrounded; rounded only for the file (CV-14)
 
       # Dispersion (CV-7): slope b1 of the corrected phenotype (V2) on the EBV (V4); 1 = no dispersion bias,
       # < 1 = EBVs over-dispersed, > 1 = under-dispersed. Mean bias: mean of y* minus EBV (0 = unbiased level).
       model <- stats::lm(V2 ~ V4, data = ystar)
-      dispersion_list[i] <- base::round(stats::coefficients(model)["V4"], 3)
-      mean_bias_list[i]  <- base::round(base::mean(ystar$V2 - ystar$V4), 3)
+      dispersion_list[i] <- unname(stats::coefficients(model)["V4"])
+      mean_bias_list[i]  <- base::mean(ystar$V2 - ystar$V4)
 
-      accuracy_list[i] <- base::round(ystar_correlations[i] / base::sqrt(h2_t), 3)
+      accuracy_list[i] <- ystar_correlations[i] / base::sqrt(h2_t)
     }
 
     # Per-run and averaged results for this trait
@@ -469,10 +480,8 @@ run_cva <- function(missing_value_code = NULL,
     res_avg <- base::data.frame(
       Metric = c("predictive ability", "dispersion (b1)", "mean bias", "accuracy"),
       Run    = "Average",
-      Value  = c(base::round(base::mean(ystar_correlations), 3),
-                 base::round(base::mean(dispersion_list), 3),
-                 base::round(base::mean(mean_bias_list), 3),
-                 base::round(base::mean(ystar_correlations) / base::sqrt(h2_t), 3))
+      Value  = c(base::mean(ystar_correlations), base::mean(dispersion_list),
+                 base::mean(mean_bias_list), base::mean(ystar_correlations) / base::sqrt(h2_t))
     )
     if(n_traits > 1) { res_runs <- base::cbind(Trait = t, res_runs); res_avg <- base::cbind(Trait = t, res_avg) }
     all_runs[[ti]] <- res_runs
@@ -486,6 +495,9 @@ run_cva <- function(missing_value_code = NULL,
 
   verbose_results <- base::do.call(base::rbind, all_runs)
   summary_data    <- base::do.call(base::rbind, all_avgs)
+  # Averages are taken over unrounded values; the file and the console show 3 decimals (CV-14),
+  # and the returned tables keep full precision.
+  round3 <- function(d) { d$Value <- base::round(d$Value, 3); d }
 
   # Open the output file for writing (in output_files_dir, the working folder here)
   output_file <- file(output_table_name, "w")
@@ -503,11 +515,11 @@ run_cva <- function(missing_value_code = NULL,
 
   # Write section title and detailed per-run results
   writeLines("\n***** Predictive Ability, Dispersion, Mean Bias and Accuracy Per Run *****", output_file)
-  utils::write.table(verbose_results, file = output_file, row.names = FALSE, quote = FALSE, append = TRUE)
+  utils::write.table(round3(verbose_results), file = output_file, row.names = FALSE, quote = FALSE, append = TRUE)
 
   # Write section title and summary results
   writeLines("\n***** Predictive Ability, Dispersion, Mean Bias and Accuracy Results (Averages) *****", output_file)
-  utils::write.table(summary_data, file = output_file, row.names = FALSE, quote = FALSE, append = TRUE)
+  utils::write.table(round3(summary_data), file = output_file, row.names = FALSE, quote = FALSE, append = TRUE)
 
   # Close the output file
   close(output_file)
@@ -516,12 +528,12 @@ run_cva <- function(missing_value_code = NULL,
   # Print the results per run if verbose is TRUE
   if (verbose) {
     base::cat("\n*****Predictive Ability, Dispersion, Mean Bias and Accuracy Per Run*****\n")
-    print(verbose_results, row.names = FALSE)
+    print(round3(verbose_results), row.names = FALSE)
   }
 
   # Print out summarized results regardless of Verbose
   base::cat("\n*****Predictive Ability, Dispersion, Mean Bias and Accuracy Results*****\n")
-  print(summary_data, row.names = FALSE)
+  print(round3(summary_data), row.names = FALSE)
 
   # Set the working directory back to the original path
   setwd(wd_path)

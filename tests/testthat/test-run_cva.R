@@ -225,3 +225,48 @@ test_that("run_cva returns its results and accepts the 1.0 name random_effect_co
   expect_equal(old$summary, new$summary)
   expect_error(cva(animal_effect = 2, random_effect_col = 2), "only")
 })
+
+test_that("renf90.dat is read on any whitespace and metrics are averaged before rounding (CV-11, CV-14)", {
+  skip_fake()
+  a <- tempfile("in"); dir.create(a); fake_cv_inputs(a, n_animals = 80, n_traits = 1, seed = 31)
+  b <- tempfile("in"); dir.create(b); file.copy(list.files(a, full.names = TRUE), b)
+  dat <- readLines(file.path(b, "renf90.dat"))                  # same data, other spacing
+  writeLines(paste0("   ", gsub(" ", "   ", trimws(dat))), file.path(b, "renf90.dat"))
+  cva <- function(input) {
+    execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+    out <- tempfile("out"); dir.create(out); res <- NULL
+    old <- Sys.getenv("FAKE_BF90_TRUTH"); Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+    on.exit(Sys.setenv(FAKE_BF90_TRUTH = old), add = TRUE)
+    utils::capture.output(res <- suppressWarnings(run_cva(
+      missing_value_code = -999, animal_effect = 2, h2 = 0.4, num_runs = 2, num_folds = 4, path_2_execs = execs,
+      input_files_dir = input, output_files_dir = out, output_table_name = "cv.txt", seed = 5, verbose = FALSE)))
+    res
+  }
+  ra <- cva(a); rb <- cva(b)
+  expect_equal(rb$summary, ra$summary)                         # spacing does not change anything
+  runs <- ra$runs$Value[ra$runs$Metric == "predictive ability"]
+  expect_equal(ra$summary$Value[1], mean(runs))                # average of unrounded runs
+  expect_true(any(ra$runs$Value != round(ra$runs$Value, 3)))   # returned at full precision
+  file_avg <- grep("^predictive ability Average", readLines(ra$file), value = TRUE)
+  expect_equal(as.numeric(sub(".* ", "", file_avg)), round(mean(runs), 3))
+})
+
+test_that("run_cva checks num_runs, num_folds and h2 (CV-16)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input); fake_cv_inputs(input, n_animals = 6, n_traits = 1, seed = 2)
+  out <- tempfile("out"); dir.create(out)
+  go <- function(...) run_cva(missing_value_code = -999, animal_effect = 2, path_2_execs = tempdir(),
+                              input_files_dir = input, output_files_dir = out, output_table_name = "cv.txt",
+                              verbose = FALSE, ...)
+  expect_error(go(h2 = 0.4, num_runs = 1, num_folds = 1), "num_folds' must be a whole number >= 2")
+  expect_error(go(h2 = 0.4, num_runs = 1.5, num_folds = 3), "num_runs")
+  expect_error(go(h2 = 0, num_runs = 1, num_folds = 3), "greater than 0")
+  expect_error(go(h2 = 1.2, num_runs = 1, num_folds = 3), "at most 1")
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+  old <- Sys.getenv("FAKE_BF90_TRUTH"); Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  on.exit(Sys.setenv(FAKE_BF90_TRUTH = old), add = TRUE)
+  expect_error(utils::capture.output(suppressWarnings(run_cva(
+    missing_value_code = -999, animal_effect = 2, h2 = 0.4, num_runs = 1, num_folds = 10, path_2_execs = execs,
+    input_files_dir = input, output_files_dir = out, output_table_name = "cv.txt", verbose = FALSE))),
+    "num_folds = 10 but only 6 animals can be tested")
+})

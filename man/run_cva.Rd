@@ -29,12 +29,13 @@ run_cva(
 \item{animal_effect}{the effect number of the animal effect: the number under RANDOM_GROUP in renf90.par,
 not a data-file column. Called \code{random_effect_col} before 1.1.0.}
 
-\item{h2}{estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
+\item{h2}{estimate of narrow-sense heritability (greater than 0, at most 1). Used to calculate accuracy of ebvs. A single value when
 \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.}
 
 \item{num_runs}{Number of independent cross-validation runs to be performed.}
 
-\item{num_folds}{Number of folds to be generated within each independent run.}
+\item{num_folds}{Number of folds to be generated within each independent run: a whole number from 2 to the
+number of animals that can be tested.}
 
 \item{multivariate}{number of traits in the model. Default 1 = single-trait CVA (unchanged). A value greater
 than 1 validates each of the traits in turn within the multi-trait model and reports results per trait.}
@@ -66,7 +67,8 @@ removed in BIGf90 2.0.0.}
 \value{
 (invisibly) a list with \code{summary} (averages over runs) and \code{runs} (one row per run),
 data frames of predictive ability, dispersion (b1), mean bias and accuracy of the ebvs (per trait when
-multivariate > 1), and \code{file}, the path of the results file. The same tables are written to
+multivariate > 1) at full precision, and \code{file}, the path of the results file. The file and the
+console show the values rounded to 3 decimals; averages are taken before rounding. The same tables are written to
 \code{output_table_name} in \code{output_files_dir} (space-separated, with the parameters used). Versions
 before 1.1.0 labelled the dispersion slope "bias" and returned nothing.
 }
