@@ -1,12 +1,23 @@
 # Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
 # Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
+# Runs on every pull request, whatever its target branch, and on every push to main and
+# development, where most commits land (review finding PK-3). Other branches are checked
+# through their pull request, or by hand from the Actions tab (workflow_dispatch). A newer
+# push to the same branch or pull request cancels the run still in progress.
 on:
   push:
-    branches: [main, auto_tests]
+    branches: [main, development]
   pull_request:
-    branches: [main, auto_tests]
+  workflow_dispatch:
 
 name: R-CMD-check
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   R-CMD-check:
@@ -29,7 +40,7 @@ jobs:
       R_KEEP_PKG_SOURCE: yes
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - uses: r-lib/actions/setup-pandoc@v2
 
