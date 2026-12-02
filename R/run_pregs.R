@@ -53,23 +53,18 @@ run_pregs <- function(path_2_execs,
 
   input_files_dir <- normalizePath(input_files_dir)
 
-  # preGSf90 reads the parameter-file name from standard input
-  temp_input_file <- tempfile()
-  writeLines(par_file, temp_input_file)
-  command_pregs <- if (.Platform$OS.type == "windows")
-    paste0("type ", temp_input_file, " | \"", pregs_exec, "\"") else
-    paste0("cat ", temp_input_file, " | ", pregs_exec)
-  if(verbose) cat("Running command:", command_pregs, "\n")
-
+  # preGSf90 reads the parameter-file name from standard input (review finding U-1: status checked)
+  if(verbose) cat("Running", pregs_exec, "with parameter file", par_file, "\n")
   setwd(input_files_dir)
-  execute_command(command = command_pregs, logfile = "run_pregs.log")
-  unlink(temp_input_file)
+  pregs_start <- .run_bf90(pregs_exec, stdin_lines = par_file, logfile = "run_pregs.log")
 
-  # Collect the outputs that were produced (which exist depends on the OPTIONs used)
+  # Collect the outputs written in THIS run (which exist depends on the OPTIONs used); files left by
+  # an earlier run, or a user's own *_clean files, are not reported or moved (PR-1, PR-2)
   fixed <- c("GimA22i", "Gi", "Ginv", "G", "A22", "A22i",
              "freqdata.count", "freqdata.count.after.clean",
              "Gen_call_rate", "Gen_conflicts", "Gen_conflicts_all", "sum2pq", "run_pregs.log")
-  produced <- unique(c(fixed[file.exists(fixed)], list.files(pattern = "_clean")))  # <geno>_clean, _clean_XrefID
+  candidates <- unique(c(fixed, list.files(pattern = "_clean")))      # <geno>_clean, _clean_XrefID
+  produced   <- candidates[.is_fresh(candidates, pregs_start)]
 
   # Move results to output_files_dir when it differs from the run directory
   if(output_files_dir != input_files_dir)

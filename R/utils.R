@@ -1,18 +1,61 @@
-#' Function to run commands on the terminal and log output
-#' 
-#' @param command comment line used to run executable file
-#' @param logfile logfile name
+## ---------------------------------------------------------------------------
+## Running the BLUPF90 programs (review finding U-1)
+## ---------------------------------------------------------------------------
+# Every wrapper runs its program through .run_bf90(), which
+#   * calls the program with system2(): the executable path is quoted, and arguments are quoted here,
+#     so folders with spaces work on every system;
+#   * sends answers to interactive prompts through a temporary stdin file (gibbsf90+, preGSf90, ...);
+#   * writes stdout and stderr to 'logfile', overwritten on each run (same on Unix and Windows);
+#   * stops if the exit status is not 0, and stops if any file in 'expect' was not (re)written
+#     during this run. The second check matters because a Fortran STOP can end a failed run with
+#     status 0; without it, an output left by an earlier run would be read as if it were new.
+# It returns the start time invisibly, so callers can test other files with .is_fresh().
 #' @noRd
-#'
-execute_command <- function(command, logfile) {
-  if (.Platform$OS.type == "unix") {
-    output <- system(paste(command, "2>&1 | tee -a", logfile), intern = TRUE)
-  } else if (.Platform$OS.type == "windows") {
-    output <- system(paste("cmd /c", command, ">", logfile, "2>&1"), intern = TRUE)
-  } else {
-    stop("Unsupported OS type")
+.run_bf90 <- function(exe, args = character(), stdin_lines = NULL, logfile, expect = character(),
+                      hint = NULL) {
+  if (!file.exists(exe)) stop("Executable not found: ", exe, call. = FALSE)
+  start <- Sys.time()
+  stdin_file <- ""
+  if (!is.null(stdin_lines)) {
+    stdin_file <- tempfile("bf90_stdin_")
+    writeLines(as.character(stdin_lines), stdin_file)
+    on.exit(unlink(stdin_file), add = TRUE)
   }
-  return(output)
+  status <- suppressWarnings(system2(exe, args = args, stdout = logfile, stderr = logfile, stdin = stdin_file))
+  if (!identical(as.integer(status), 0L))
+    stop(.bf90_failure(exe, logfile, sprintf("failed (exit status %s)", status), hint), call. = FALSE)
+  .check_fresh(expect, start, exe, logfile, hint)
+  invisible(start)
+}
+
+# TRUE for files that exist and were modified at or after 'since' (2 s tolerance for coarse file-system clocks).
+#' @noRd
+.is_fresh <- function(files, since) {
+  if (!length(files)) return(logical(0))
+  ok <- file.exists(files)
+  ok[ok] <- file.mtime(files[ok]) >= since - 2
+  ok
+}
+
+# Stop unless every file in 'files' was written during the run that started at 'since'.
+#' @noRd
+.check_fresh <- function(files, since, exe, logfile, hint = NULL) {
+  stale <- files[!.is_fresh(files, since)]
+  if (length(stale))
+    stop(.bf90_failure(exe, logfile, paste0("did not write ", paste(stale, collapse = ", "), " in this run"), hint),
+         call. = FALSE)
+  invisible(TRUE)
+}
+
+# Error message: program, what went wrong, where the log is, and its last lines.
+#' @noRd
+.bf90_failure <- function(exe, logfile, what, hint = NULL) {
+  tail_lines <- if (file.exists(logfile)) {
+    l <- readLines(logfile, warn = FALSE); l <- trimws(l[nzchar(trimws(l))]); utils::tail(l, 6)
+  } else character(0)
+  paste0(basename(exe), " ", what, ". Log: ", normalizePath(logfile, mustWork = FALSE),
+         if (length(tail_lines)) paste0("\nLast lines of the log:\n  ", paste(tail_lines, collapse = "\n  ")) else "",
+         if (!is.null(hint)) paste0("\n", hint) else "")
 }
 
 #' 

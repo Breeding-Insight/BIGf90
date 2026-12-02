@@ -17,18 +17,6 @@
 #' @export
 run_predict <- function(path_2_execs) {
 
-  # Function to run commands on the terminal and log output
-  execute_command <- function(command, logfile) {
-    if (.Platform$OS.type == "unix") {
-      output <- system(paste(command, "2>&1 | tee -a", logfile), intern = TRUE)
-    } else if (.Platform$OS.type == "windows") {
-      output <- system(paste("cmd /c", command, ">", logfile, "2>&1"), intern = TRUE)
-    } else {
-      stop("Unsupported OS type")
-    }
-    return(output)
-  }
-
   #Assign .exe or not based on OS
   if (.Platform$OS.type == "unix") {
     predict = "predictf90"
@@ -44,11 +32,9 @@ run_predict <- function(path_2_execs) {
     stop("Parameter file not found: renf90.par")
   }
 
-  # Construct the command
-  command_predict <- paste0(file.path(path_2_execs, predict), " renf90.par")
-
-  # Run the command and log the output
-  output <- execute_command(command = command_predict, logfile = "run_predict.log")
+  # Run predictf90; stop if it fails or does not write a new 'yhat_residual' (review finding U-1)
+  .run_bf90(file.path(path_2_execs, predict), args = "renf90.par", logfile = "run_predict.log",
+            expect = "yhat_residual")
 
   # Capture and print the log file content
   if (file.exists("run_predict.log")) {

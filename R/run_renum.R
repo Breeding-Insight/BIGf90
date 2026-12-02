@@ -92,18 +92,16 @@ run_renum <- function(path_2_execs = ".",
   cur_dir <- getwd() # save working directory location
   on.exit(setwd(cur_dir), add = TRUE)   # restore working dir even on error
   
-  # Construct the command
-  command_renum <- paste0(file.path(path_2_execs, renum)," ", paste0("'",raw_file, "'"))
-  
   # Check if executable and parameter files exist
-  if (!file.exists(file.path(path_2_execs, renum))) {
-    stop("Executable not found at: ", paste0("'",path_2_execs, renum,"'"))
+  renum_exec <- file.path(path_2_execs, renum)
+  if (!file.exists(renum_exec)) {
+    stop("Executable not found at: ", renum_exec)
   }
-  
-  # Run the command and log the output
+
+  # Run renumf90 (exit status checked; output checked below, after the specific EFFECT message)
   setwd(input_files_dir)
-  output <- execute_command(command = command_renum, logfile = "run_renum.log")
-  
+  renum_start <- .run_bf90(renum_exec, args = shQuote(raw_file), logfile = "run_renum.log")
+
   # Capture and print the log file content
   result <- if(file.exists("run_renum.log")) readLines("run_renum.log") else character()
   
@@ -121,8 +119,12 @@ run_renum <- function(path_2_execs = ".",
     file.rename(from = files_res, to = file.path(output_files_dir,files_res))
     stop(paste("Effect not found. Check ",file.path(output_files_dir,files_res)))
   } else {
+    # renumf90 must have written its main outputs in this run; otherwise stop before moving anything
+    .check_fresh(c("renf90.par", "renf90.dat", "renf90.tables", "renf90.fields"), renum_start,
+                 renum_exec, "run_renum.log")
     # Move generated files to working directory
     renadd <- base::list.files(pattern = "^renadd[0-9]+\\.ped$")   # renumf90 names ped by effect position
+    renadd <- renadd[.is_fresh(renadd, renum_start)]               # only pedigrees written in this run
     if (file.exists("renf90.inb")) {   # renumf90 just wrote it in the current dir; files not moved yet
       files_res <- c(renadd, "renf90.dat", "renf90.fields", "renf90.inb", "renf90.par", "renf90.tables", "run_renum.log")
     } else {

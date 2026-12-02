@@ -99,8 +99,8 @@ run_gwas <- function(path_2_execs,
   pre_par <- add_opt(par_lines, "saveCleanSNPs")
   pre_par <- pre_par[!grepl("OPTION[[:space:]]+missing", pre_par, ignore.case = TRUE)]  # preGSf90 rejects OPTION missing
   writeLines(pre_par, "renf90.par")
-  run_pregs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir, verbose = FALSE)
-  if(!file.exists(clean_snp)) stop("preGSf90 did not produce the cleaned SNP file '", clean_snp,
+  pre <- run_pregs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir, verbose = FALSE)
+  if(!(clean_snp %in% names(pre))) stop("preGSf90 did not produce the cleaned SNP file '", clean_snp,   # written in this run (U-1)
                                    "'. Check run_pregs.log in ", output_files_dir)
 
   # number of clean SNPs = length of the genotype string on the first line

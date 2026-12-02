@@ -16,18 +16,6 @@
 #'
 #' @export
 run_blup <- function(path_2_execs, par_file = "renf90.par") {
-  # Function to run commands on the terminal and log output
-  execute_command <- function(command, logfile) {
-    if (.Platform$OS.type == "unix") {
-      output <- system(paste(command, "2>&1 | tee -a", logfile), intern = TRUE)
-    } else if (.Platform$OS.type == "windows") {
-      output <- system(paste("cmd /c", command, ">", logfile, "2>&1"), intern = TRUE)
-    } else {
-      stop("Unsupported OS type")
-    }
-    return(output)
-  }
-
   #Assign .exe or not based on OS
   if (.Platform$OS.type == "unix") {
     blup = "blupf90+"
@@ -43,8 +31,9 @@ run_blup <- function(path_2_execs, par_file = "renf90.par") {
     stop("Parameter file not found: ", par_file)
   }
 
-  # Run the command
-  output <- execute_command(command = paste0(file.path(path_2_execs, blup), " ", par_file), logfile = "run_blup.log")
+  # Run blupf90+; stop if it fails or does not write a new 'solutions' file (review findings U-1, RB-1)
+  .run_bf90(file.path(path_2_execs, blup), args = shQuote(par_file), logfile = "run_blup.log",
+            expect = "solutions")
 
   # Capture and print the log file content
   if (file.exists("run_blup.log")) {

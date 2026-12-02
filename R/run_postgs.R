@@ -56,23 +56,19 @@ run_postgs <- function(path_2_execs,
 
   input_files_dir <- normalizePath(input_files_dir)
 
-  # postGSf90 reads the parameter-file name from standard input
-  temp_input_file <- tempfile()
-  writeLines(par_file, temp_input_file)
-  command_postgs <- if (.Platform$OS.type == "windows")
-    paste0("type ", temp_input_file, " | \"", postgs_exec, "\"") else
-    paste0("cat ", temp_input_file, " | ", postgs_exec)
-  if(verbose) cat("Running command:", command_postgs, "\n")
-
+  # postGSf90 reads the parameter-file name from standard input; stop if it fails or does not write a
+  # new 'snp_sol' (review findings U-1, PS-1; also stops run_gwas() reusing an earlier iteration, GW-3)
+  if(verbose) cat("Running", postgs_exec, "with parameter file", par_file, "\n")
   setwd(input_files_dir)
-  execute_command(command = command_postgs, logfile = "run_postgs.log")
-  unlink(temp_input_file)
+  postgs_start <- .run_bf90(postgs_exec, stdin_lines = par_file, logfile = "run_postgs.log",
+                            expect = "snp_sol")
 
-  # Collect the outputs that were produced (which exist depends on the OPTIONs used)
+  # Collect the outputs written in THIS run (which exist depends on the OPTIONs used)
   fixed <- c("snp_sol", "chrsnp", "chrsnpvar", "windows_variance", "windows_segment",
              "snp_pred", "sum2pq", "run_postgs.log")
   plots <- list.files(pattern = "^(Sft|Vft|Pft|manplot)|\\.gnuplot$")   # graphic/plot files
-  produced <- unique(c(fixed[file.exists(fixed)], plots))
+  candidates <- unique(c(fixed, plots))
+  produced   <- candidates[.is_fresh(candidates, postgs_start)]
 
   # Move results to output_files_dir when it differs from the run directory
   if(output_files_dir != input_files_dir)

@@ -70,16 +70,19 @@ run_predf <- function(path_2_execs,
 
   input_files_dir <- normalizePath(input_files_dir)
 
-  # predf90 is driven by command-line options (no parameter file)
-  command_predf <- paste0(predf_exec, " --snpfile ", snp_file)
-  if(acc) command_predf <- paste0(command_predf, " --acc --acc_type ", acc_type)
-  if(verbose) cat("Running command:", command_predf, "\n")
+  # predf90 is driven by command-line options (no parameter file); arguments are quoted (U-1)
+  predf_args <- c("--snpfile", shQuote(snp_file))
+  if(acc) predf_args <- c(predf_args, "--acc", "--acc_type", acc_type)
+  if(verbose) cat("Running", predf_exec, paste(predf_args, collapse = " "), "\n")
 
   setwd(input_files_dir)
-  before <- list.files()
-  execute_command(command = command_predf, logfile = "run_predf.log")
-  produced <- unique(c(setdiff(list.files(), before), "run_predf.log"))   # files new to the run dir + the log
-  produced <- produced[file.exists(produced)]
+  predf_start <- .run_bf90(predf_exec, args = predf_args, logfile = "run_predf.log")
+  # Outputs = files written during this run, including ones that overwrote an earlier run's files (PF-1)
+  produced <- list.files()
+  produced <- produced[!dir.exists(produced) & .is_fresh(produced, predf_start)]
+  if(length(setdiff(produced, "run_predf.log")) == 0)
+    warning("predf90 exited normally but wrote no output file besides its log; see ",
+            file.path(input_files_dir, "run_predf.log"))
 
   # Move results to output_files_dir when it differs from the run directory
   if(output_files_dir != input_files_dir)

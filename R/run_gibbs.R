@@ -71,34 +71,20 @@ run_gibbs <- function(path_2_execs,
 
   input_files_dir <- normalizePath(input_files_dir)
 
-  # Create a temporary file with the inputs
-  temp_input_file <- tempfile()
-  writeLines(c(file.path(input_files_dir,"renf90.par"), gibbs_iter, gibbs_burn, gibbs_keep), temp_input_file)
+  # Answers to gibbsf90+'s prompts: parameter file, samples, burn-in, storage interval
+  answers <- c(file.path(input_files_dir, "renf90.par"), gibbs_iter, gibbs_burn, gibbs_keep)
+  if(verbose) cat("Running", gibbs_exec, "with answers:", paste(answers, collapse = " | "), "\n")
 
-  # Construct the command to use the input file
-  if (.Platform$OS.type == "unix") {
-    command_gibbs <- paste0("cat ", temp_input_file, " | ", gibbs_exec)
-  } else if (.Platform$OS.type == "windows") {
-    command_gibbs <- paste0("type ", temp_input_file, " | \"", gibbs_exec, "\"")
-  }
-
-  # Debugging: Print the constructed command
-  if(verbose) cat("Running command:", command_gibbs, "\n")
-
-  # Run the command and log the output
+  # Run gibbsf90+; stop if it fails or does not write new samples (review findings U-1, RG-5)
   setwd(input_files_dir)
-  output <- execute_command(command = command_gibbs, logfile = "run_gibbs.log")
+  gibbs_start <- .run_bf90(gibbs_exec, stdin_lines = answers, logfile = "run_gibbs.log",
+                           expect = "gibbs_samples")
   if(output_files_dir != input_files_dir){
     # final_solutions is written by gibbsf90+ with OPTION solution/fixed_var; the rest are the usual sample files
     files_res <- c("last_solutions", "binary_final_solutions", "final_solutions", "fort.99", "gibbs_samples", "run_gibbs.log")
-    for(i in seq_along(files_res)) if(file.exists(files_res[i])) file.rename(from = files_res[i], to = file.path(output_files_dir,files_res[i]))
+    files_res <- files_res[.is_fresh(files_res, gibbs_start)]                 # only files from this run
+    for(i in seq_along(files_res)) file.rename(from = files_res[i], to = file.path(output_files_dir,files_res[i]))
   }
-
-  # Remove the temporary file
-  unlink(temp_input_file)
-
-  # Debugging: Print the output
-  if(verbose) cat("Command output:", output, "\n")
 
   # Capture and print the log file content
   if(verbose){

@@ -274,7 +274,8 @@ run_cva <- function(missing_value_code = NULL,
     base::writeLines(blup_par, "renf90_blup.par")
     blup_parfile <- "renf90_blup.par"
   }
-  output <- execute_command(command = paste0(file.path(path_2_execs, blup)," ", blup_parfile), logfile = "run_blup.log")
+  # Full-data blupf90+; stop if it fails or writes no new solutions (U-1, CV-5)
+  .run_bf90(file.path(path_2_execs, blup), args = blup_parfile, logfile = "run_blup.log", expect = "solutions")
 
   # predictf90 on a copy of renf90.par that adjusts the phenotype for the FIXED effects only: the animal
   # effect and every other random effect are listed in include_effects, so they stay in y* (CV-8).
@@ -284,8 +285,8 @@ run_cva <- function(missing_value_code = NULL,
   if(data_file_name != "renf90.dat") predict_par <- swap_datafile(predict_par, data_file_name)
   predict_par <- c(predict_par, base::paste("OPTION include_effects", base::paste(keep_effects, collapse = " ")))
   base::writeLines(predict_par, "renf90_predict.par")
-  command_predict <- paste0(file.path(path_2_execs, predict), " ", "renf90_predict.par")
-  output <- execute_command(command = command_predict, logfile = "run_predict.log")
+  .run_bf90(file.path(path_2_execs, predict), args = "renf90_predict.par", logfile = "run_predict.log",
+            expect = "yhat_residual")
 
   if(is.null(snp_file_name)){
     files_res <- c("run_blup.log", "bvs.dat", "bvs2.dat", "yhat_residual", "solutions")
@@ -394,9 +395,10 @@ run_cva <- function(missing_value_code = NULL,
       ebvs_for_cv_list <- base::list()
       for (fold in 1:num_folds) {
         base::setwd(base::file.path(output_files_dir, base::paste0(tprefix, base::sprintf("run%d/fold%d", run, fold))))
-        command <- base::paste0(file.path(path_2_execs, blup), base::sprintf(" renf90_run%d_fold%d.par", run, fold))
         logfile <- base::sprintf("blup_fold%d_run%d.log", fold, run)
-        execute_command(command = command, logfile = logfile)
+        .run_bf90(file.path(path_2_execs, blup), args = base::sprintf("renf90_run%d_fold%d.par", run, fold),
+                  logfile = logfile, expect = "solutions",
+                  hint = base::sprintf("Fold folder: %s", base::getwd()))
 
         # Validation animals of this fold for trait t, fixed before the run (CV-1); saved for traceability
         masked_ids <- test_ids[[run]][[fold]]

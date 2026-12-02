@@ -59,35 +59,23 @@ run_postgibbs <- function(path_2_execs,
     stop("Parameter file not found: renf90.par")
   }
 
-  # Create a temporary file with the inputs
-  temp_input_file <- tempfile()
-  writeLines(c(file.path(input_files_dir, "renf90.par"), postgibbs_burn, postgibbs_keep, "0"), temp_input_file)
+  # Answers to postgibbsf90's prompts: parameter file, burn-in, interval, then 0 to skip the graphs
+  answers <- c(file.path(input_files_dir, "renf90.par"), postgibbs_burn, postgibbs_keep, "0")
+  if(verbose) cat("Running", postgibbs_exec, "with answers:", paste(answers, collapse = " | "), "\n")
 
-  # Construct the command to use the input file
-  if (.Platform$OS.type == "unix") {
-    command_postgibbs <- paste0("cat ", temp_input_file, " | ", postgibbs_exec)
-  } else if (.Platform$OS.type == "windows") {
-    command_postgibbs <- paste0("type ", temp_input_file, " | \"", postgibbs_exec, "\"")
-  }
-
-  # Debugging: Print the constructed command
-  if(verbose) cat("Running command:", command_postgibbs, "\n")
-
-  # Run the command and log the output
+  # Run postgibbsf90; stop if it fails or does not write a new 'postmean' (review findings U-1, PG-1)
   setwd(input_files_dir)
-  output <- execute_command(command = command_postgibbs, logfile = "run_postgibbs.log")
+  post_start <- .run_bf90(postgibbs_exec, stdin_lines = answers, logfile = "run_postgibbs.log",
+                          expect = "postmean",
+                          hint = paste("calc_h2(..., from_postmean = FALSE) and mcmc_diagnostics() read",
+                                       "gibbs_samples directly and do not need postgibbsf90."))
 
-  # Remove the temporary file
-  unlink(temp_input_file)
-
-  # Move result files to output directory if different from input
+  # Move result files to output directory if different from input: only postgibbsf90 outputs of this run
   if(output_files_dir != input_files_dir){
     files_res <- c(base::list.files(pattern = "^post"), "run_postgibbs.log")
+    files_res <- files_res[.is_fresh(files_res, post_start)]
     for(i in seq_along(files_res)) file.rename(from = files_res[i], to = file.path(output_files_dir, files_res[i]))
   }
-
-  # Debugging: Print the output
-  if(verbose) cat("Command output:", output, "\n")
 
   # Capture and print the log file content
   if(verbose){
