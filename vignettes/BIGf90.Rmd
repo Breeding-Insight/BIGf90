@@ -404,7 +404,7 @@ g <- run_gwas(path_2_execs,
               raw_par_file     = file.path(base_dir, "model.par"),
               output_files_dir = file.path(base_dir, "gwas_run"),
               iterations  = 2,      # 1 = ssGBLUP, 2 = wssGBLUP (2nd iteration)
-              windows_mbp = 1,      # 1-Mb sliding windows (needs map_file)
+              windows_mbp = 1,      # 1-Mb windows (needs map_file)
               verbose     = TRUE)
 
 head(g$snp_sol)          # per-SNP: trait, effect, snp, chr, pos, snp_effect, weight, ...

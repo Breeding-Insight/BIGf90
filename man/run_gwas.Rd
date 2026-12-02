@@ -11,7 +11,7 @@ run_gwas(
   iterations = 2,
   windows_mbp = NULL,
   windows_snp = NULL,
-  which_weight = NULL,
+  which_weight = 1,
   snp_pvalue = FALSE,
   return_iteration = NULL,
   verbose = TRUE
@@ -28,14 +28,19 @@ should also hold the data, pedigree, genotype and map files. In quotes "".}
 \item{iterations}{number of wssGBLUP iterations. 1 = ssGBLUP (equal weights);
 2 (default) reproduces the second-iteration weights used by Vallejo et al. (2024).}
 
-\item{windows_mbp}{optional window size in Mb for 1-Mb sliding windows
-(OPTION windows_variance_mbp); needs a map_file. NULL to skip.}
+\item{windows_mbp}{optional window size in Mb (OPTION windows_variance_mbp); needs a
+map_file. NULL to skip. postGSf90 writes the share of genetic variance explained by each
+window to windows_variance; the windows it lists do not overlap (with postGSf90 1.78 they
+also need not cover every SNP), and \code{\link{manhattan_plot}(by = "window")} draws one
+point per listed window.}
 
 \item{windows_snp}{optional window size in number of adjacent SNPs
 (OPTION windows_variance); use when no map is available. NULL to skip.}
 
-\item{which_weight}{optional postGSf90 OPTION which_weight value (the SNP-weight
-formula). NULL uses the program default.}
+\item{which_weight}{postGSf90 OPTION which_weight, the formula for the SNP weights fed back
+into G. 1 (default): \eqn{w = 2p(1-p)\hat{a}^2} (Wang et al. 2012). 2: \eqn{\hat{a}^2}.
+"nonlinearA" (optionally with its constant, e.g. "nonlinearA 1.05"): VanRaden (2008).
+NULL writes no option and leaves the formula to the postGSf90 version in use.}
 
 \item{snp_pvalue}{logical (default FALSE); if TRUE add OPTION snp_p_value to the
 blupf90+ and postGSf90 steps of the FIRST iteration so exact-GWAS p-values are
@@ -46,7 +51,8 @@ later iterations G is weighted by SNP effects estimated from the same data, so t
 test statistic no longer has that null distribution and its p-values are not
 calibrated. They are returned in \code{snp_pvalues} and kept in snp_sol_iter1.}
 
-\item{return_iteration}{which iteration's SNP solutions to return. NULL = last.}
+\item{return_iteration}{which iteration's SNP solutions to return, a whole number from 1 to
+\code{iterations}. NULL = last.}
 
 \item{verbose}{logical; if TRUE prints progress and the program logs.}
 }
@@ -55,8 +61,8 @@ calibrated. They are returned in \code{snp_pvalues} and kept in snp_sol_iter1.}
 table as a named data frame), \code{snp_pvalues} (with \code{snp_pvalue = TRUE}, the
 iteration-1 table that carries the p-value columns; NULL otherwise),
 \code{windows_variance} (path to that iteration's
-window-variance file, if produced), \code{iterations}, \code{return_iteration} and
-\code{run_dir}. \code{\link{manhattan_plot}} and \code{\link{qq_plot}} take their
+window-variance file, if produced), \code{iterations}, \code{return_iteration},
+\code{which_weight} (the value written, or NULL) and \code{run_dir}. \code{\link{manhattan_plot}} and \code{\link{qq_plot}} take their
 p-values from \code{snp_pvalues} when given this list. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
 the run directory.
 }
@@ -69,7 +75,10 @@ QC and saves the cleaned SNPs, then the SNP effects are estimated iteratively --
 \code{\link{run_postgs}} back-solves the SNP effects and their weights, which are fed
 back in for the next iteration. With \code{iterations = 1} all SNP weights are 1, i.e.
 plain ssGBLUP; with more iterations the weights become SNP-specific (wssGBLUP). This
-follows Wang et al. (2012).
+follows Wang et al. (2012), whose weight \eqn{w_i = 2 p_i (1 - p_i) \hat{a}_i^2} is set explicitly
+(\code{which_weight = 1}), so results do not change if postGSf90's default changes. The weights
+are iterated for one trait and one genomic effect; a model with more stops when
+\code{iterations > 1}.
 }
 \details{
 The model is defined by the parameter file you pass -- build it with
@@ -89,5 +98,6 @@ run_gwas(path_2_execs     = "/path/to/bf90_execs/",
 \references{
 Wang H et al. (2012) Genet Res 94:73-83. Vallejo RL et al. (2024)
 Aquaculture 586:740819. Aguilar I et al. (2019) Genet Sel Evol 51:28 (p-values in
-ssGBLUP). Misztal I et al. (2015) BLUPF90 family of programs.
+ssGBLUP). VanRaden PM (2008) J Dairy Sci 91:4414-4423. Misztal I et al. (2015) BLUPF90 family
+of programs; postGSf90 readme, https://nce.ads.uga.edu/wiki/doku.php?id=readme.pregsf90.
 }

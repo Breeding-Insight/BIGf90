@@ -50,9 +50,9 @@ run_postgs <- function(path_2_execs,
   if (!file.exists(postgs_exec)) stop("Executable not found at: ", postgs_exec)
   if (!file.exists(file.path(input_files_dir, par_file)))
     stop("Parameter file not found: ", file.path(input_files_dir, par_file))
-  if (!file.exists(file.path(input_files_dir, "solutions")))
-    warning("No 'solutions' file in ", input_files_dir,
-            "; postGSf90 needs the solutions from a prior genomic run_blup() in the same directory.")
+  if (!file.exists(file.path(input_files_dir, "solutions")))                # an error, not a warning (PS-2)
+    stop("No 'solutions' file in ", input_files_dir,
+         "; postGSf90 needs the solutions from a prior genomic run_blup() in the same folder.")
 
   input_files_dir <- normalizePath(input_files_dir)
 

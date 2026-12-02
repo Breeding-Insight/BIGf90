@@ -68,3 +68,49 @@ test_that("OPTION snp_p_value in the parameter file is treated as snp_pvalue = T
   expect_identical(grep("pvalue=yes", calls, value = TRUE),
                    c("blup blup_pvalue.par pvalue=yes", "postgs postgs_pvalue.par pvalue=yes"))
 })
+
+test_that("SNP weights come from one trait/effect and must match the SNP count (GW-4)", {
+  ss <- data.frame(trait = 1, effect = 2, snp = 1:4, chr = 1, pos = 1:4, snp_effect = 0.1, weight = c(1, 2, 3, 4))
+  expect_equal(.gwas_weights(ss, 4), c(1, 2, 3, 4))
+  two <- rbind(ss, transform(ss, trait = 2))                   # two traits: 8 rows for 4 SNPs
+  expect_error(.gwas_weights(two, 4), "2 trait/effect combinations")
+  expect_error(.gwas_weights(ss[1:3, ], 4), "3 SNP weights for 4 SNPs")
+})
+
+test_that("the weighting formula is written explicitly, files are rewritten whole, return_iteration is checked (GW-5 to GW-8)", {
+  f <- fake_gwas_setup()
+  # renumf90 writes a second token on the SNP_file line; the old parser kept both as the file name
+  writeLines(sub("OPTION SNP_file geno.txt", "OPTION SNP_file geno.txt geno.txt_XrefID",
+                 readLines(file.path(f$execs, "renumf90")), fixed = TRUE), file.path(f$execs, "renumf90"))
+  g <- suppressMessages(run_gwas(f$execs, f$par, f$out, iterations = 2, verbose = FALSE))
+  post <- readLines(file.path(f$out, "postgs.par"))
+  expect_true("OPTION which_weight 1" %in% post)               # Wang et al. (2012), not the program default
+  expect_identical(g$which_weight, 1)
+  expect_true("OPTION SNP_file geno.txt_clean" %in% post)      # whole line, one token
+  expect_true("OPTION map_file geno.mapout_clean" %in% post)
+  expect_length(readLines(file.path(f$out, "w")), 4)
+  # NULL leaves the formula to postGSf90
+  g0 <- suppressMessages(run_gwas(f$execs, f$par, file.path(f$root, "run0"), iterations = 1,
+                                  which_weight = NULL, verbose = FALSE))
+  expect_false(any(grepl("which_weight", readLines(file.path(f$root, "run0", "postgs.par")))))
+  expect_null(g0$which_weight)
+  # GW-8: checked before anything runs
+  expect_error(run_gwas(f$execs, f$par, file.path(f$root, "run3"), iterations = 2, return_iteration = 3),
+               "from 1 to iterations")
+  expect_false(dir.exists(file.path(f$root, "run3")))
+})
+
+test_that("the original map is kept when preGSf90 writes no cleaned map (GW-7)", {
+  f <- fake_gwas_setup()
+  writeLines(sub("; cp geno.mapout geno.mapout_clean", "", readLines(file.path(f$execs, "preGSf90")), fixed = TRUE),
+             file.path(f$execs, "preGSf90"))
+  suppressMessages(run_gwas(f$execs, f$par, f$out, iterations = 1, verbose = FALSE))
+  expect_true("OPTION map_file geno.mapout" %in% readLines(file.path(f$out, "postgs.par")))
+})
+
+test_that("run_postgs stops when there are no solutions (PS-2)", {
+  ex <- tempfile(); dir.create(ex); d <- tempfile(); dir.create(d)
+  file.create(file.path(ex, if (.Platform$OS.type == "windows") "postGSf90.exe" else "postGSf90"))
+  writeLines("DATAFILE", file.path(d, "renf90.par"))
+  expect_error(run_postgs(ex, input_files_dir = d, verbose = FALSE), "No 'solutions' file")
+})
