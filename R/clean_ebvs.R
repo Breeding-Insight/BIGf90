@@ -152,7 +152,7 @@ clean_ebvs <- function(animal_effect, solutions_output_name, multivariate = 1, t
   # Write output
   tryCatch({
     utils::write.table(final_output, out_path, row.names = FALSE, quote = FALSE)
-    cat("Output written to:", out_path, "\n")
+    message("clean_ebvs: wrote ", out_path)
   }, error = function(e) {
     stop("Error writing output file: ", e$message)
   })

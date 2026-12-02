@@ -278,6 +278,9 @@ c(postmean = h_post$h2, samples = h_samp$h2, sd = h_samp$h2_sd,
   hpd_low = h_samp$h2_hpd_low, hpd_high = h_samp$h2_hpd_high)
 ```
 
+With only 270 records the posterior of h2 is wide; its 95% HPD interval contains the
+simulated 0.30.
+
 ## Convergence diagnostics
 
 Before trusting the variance components, check that the Gibbs chain mixed and
@@ -336,7 +339,8 @@ e <- clean_ebvs(animal_effect = 2, solutions_output_name = "ebvs_clean.txt",
 head(e)
 truth <- read.csv(file.path(toy, "raw", "truth.csv"))
 m <- merge(e, truth, by.x = "ID", by.y = "id")
-c(cor_ebv_tbv = cor(m$EBV, m$tbv), mean_rel = mean(m$REL))  # realised vs expected accuracy^2: cor^2 ~ mean REL
+c(cor_ebv_tbv = cor(m$EBV, m$tbv),   # realised accuracy (known here because the data are simulated)
+  mean_rel    = mean(m$REL))          # mean reliability, the expected accuracy squared
 ```
 
 # Cross-validation

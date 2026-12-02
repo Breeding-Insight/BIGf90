@@ -132,13 +132,14 @@ make_toy_data <- function(execs, repo = getwd(), seed = 20261202) {
   cp("cv_results.txt", "cv", "cv")
 
   ## ---- README with the program versions, read from the logs ----
-  ver <- function(log) {
+  ver <- function(log) {                    # "RENUMF90 version 1.161", "BLUPF90+ ver. 2.49", ...
     l <- if (file.exists(log)) readLines(log, warn = FALSE) else character(0)
-    v <- grep("version|Version|VERSION", l, value = TRUE)
-    if (length(v)) trimws(v[1]) else "(version line not found in the log)"
+    v <- grep("\\bver(sion|\\.)?\\s*[0-9]", l, value = TRUE, ignore.case = TRUE)
+    if (length(v)) trimws(sub("\\s+with zlib$", "", v[1])) else "(version line not found in the log)"
   }
   logs <- c(renumf90 = "blup/run_renum.log", `blupf90+` = "blup/run_blup.log", `gibbsf90+` = "gibbs/run_gibbs.log",
-            postgibbsf90 = "gibbs/run_postgibbs.log", postGSf90 = "gwas/run_postgs.log")
+            postgibbsf90 = "gibbs/run_postgibbs.log", preGSf90 = "gwas/run_pregs.log",
+            postGSf90 = "gwas/run_postgs.log", predictf90 = "cv/run_predict.log")
   writeLines(c(
     "BIGf90 toy data set",
     "",
@@ -162,7 +163,7 @@ make_toy_data <- function(execs, repo = getwd(), seed = 20261202) {
     "gwas/  run_gwas(iterations = 1, snp_pvalue = TRUE, windows_snp = 10): snp_sol, windows_variance",
     "cv/    run_cva(2 runs x 5 folds, h2 from the Gibbs run): cv_results.txt",
     "",
-    "Program versions (first version line of each log):",
+    "Program versions (the version line each program writes to its log):",
     paste0("  ", names(logs), ": ", vapply(logs, ver, ""))
   ), file.path(dest, "README.txt"))
 

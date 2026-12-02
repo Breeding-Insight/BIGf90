@@ -297,7 +297,7 @@ run_cva <- function(missing_value_code = NULL,
             expect = "yhat_residual")
 
   if(is.null(snp_file_name)){
-    files_res <- c("run_blup.log", "bvs.dat", "bvs2.dat", "yhat_residual", "solutions")
+    files_res <- c("run_blup.log", "bvs.dat", "bvs2.dat", "yhat_residual", "solutions", "run_predict.log")
   } else {
     files_res <- c("run_blup.log", "bvs.dat", "bvs2.dat", "yhat_residual", "solutions",
                    "freqdata.count", "freqdata.count.after.clean", "Gen_call_rate", "Gen_conflicts",
