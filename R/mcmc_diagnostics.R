@@ -13,10 +13,15 @@
 #' descriptors in \code{gibbs_samples}: \code{var_eff<k>}, \code{cov_<k>_<l>} and
 #' \code{residual_var}, with a trait suffix (\code{_t1}, \code{_t1_t2}) in multiple-trait
 #' models. For each parameter it reports the posterior mean, SD and median,
-#' the 95% HPD interval, the effective sample size (ESS), the Geweke z and the
+#' the 95% HPD interval, the effective sample size (ESS), the Geweke z, the
 #' Raftery-Lewis dependence factor (computed on the stored samples, so it does not depend on the
-#' storage interval), and a \code{status} of "converged",
-#' "borderline" or "failed". A \code{warning} is emitted if any parameter has not
+#' storage interval) and the Heidelberger-Welch stationarity and half-width tests, and a
+#' \code{status} of "converged", "borderline" or "failed". A parameter is "converged" when its ESS is
+#' at least 100, its dependence factor below 5 and its Geweke |z| below the two-sided 5% limit
+#' Bonferroni-corrected for the number of parameters (2.39 for 3 parameters, 2.58 for 5), and "failed"
+#' when |z| exceeds the corrected 0.1% limit, the dependence factor exceeds 5 or the ESS is below 50.
+#' The Heidelberger-Welch results are reported but do not enter the status. Only one chain is used,
+#' so between-chain diagnostics such as R-hat are not available. A \code{warning} is emitted if any parameter has not
 #' converged. It also returns suggested \code{run_gibbs()} settings: burn-in and length from the
 #' Raftery-Lewis diagnostic and the effective sample size (in sampler rounds), and a storage interval
 #' from the lag at which the autocorrelation drops below 0.1; and the heritability
@@ -25,9 +30,9 @@
 #' By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 #' postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
 #' set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead. A
-#' multi-page PDF (trace/density, autocorrelation, Geweke and normal-QQ) is written
-#' to \code{output_files_dir}; the normal-QQ plots are also rendered to the active device
-#' (RStudio Plots pane when running interactively).
+#' multi-page PDF (trace/density, autocorrelation, Geweke, normal-QQ and, with more than one
+#' parameter, cross-correlation) is written to \code{output_files_dir}; the normal-QQ plots are also
+#' drawn on the active device in an interactive session or a knitted document.
 #'
 #' @param input_files_dir directory holding the sample file. Defaults to ".".
 #' @param animal_effect the effect number of the additive (animal) genetic effect (the number
@@ -54,17 +59,21 @@
 #'   \code{output_files_dir}; still accepted with a warning, and removed in BIGf90 2.0.0.
 #'
 #' @return (invisibly) a list with: \code{table} (the per-parameter data frame:
-#'   mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
+#'   mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, heidel_stationarity,
+#'   heidel_halfwidth, status),
 #'   \code{converged} (overall logical), \code{suggested} (a list of run_gibbs
 #'   gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (mean,
 #'   median, 95% HPD, MCSE, SD; or NULL; for a multiple-trait model a list of these,
 #'   one per trait, named trait1, trait2, ...), the raw \code{mcmc} object, the
-#'   \code{effective_size} / \code{geweke} / \code{raftery} diagnostics, the
+#'   \code{effective_size} / \code{geweke} / \code{raftery} / \code{heidel} diagnostics,
+#'   \code{geweke_limits} (the corrected |z| limits for "converged" and "failed"), \code{crosscorr}
+#'   (the cross-correlation matrix, NULL for one parameter), the
 #'   \code{stats_file} / \code{plot_file} paths, and \code{plot_files} (the per-set
 #'   plot paths when \code{separate_plots = TRUE}, otherwise empty).
 #' @references Vallejo RL et al. (2024) Aquaculture 586:740819. Plummer M et al.
 #'   (2006) CODA: convergence diagnosis and output analysis for MCMC. R News 6:7-11.
-#'   Geweke J (1992). Raftery AE, Lewis SM (1992). Willham RL (1972) J Anim Sci 35:1288-1293.
+#'   Geweke J (1992). Raftery AE, Lewis SM (1992). Heidelberger P, Welch PD (1983) Oper Res
+#'   31:1109-1144. Willham RL (1972) J Anim Sci 35:1288-1293.
 #' @examples
 #' \dontrun{
 #' # after run_gibbs(...) [and optionally run_postgibbs(...)]:
@@ -160,6 +169,22 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   qt <- smry$quantiles;  if (is.null(dim(qt))) { qt <- t(as.matrix(qt)); rownames(qt) <- nm }
   hpd <- coda::HPDinterval(S, prob = 0.95)
   gz  <- gew$z
+  # Geweke limits corrected for the number of parameters tested (MD-4): with np parameters a fixed
+  # |z| < 2 flags at least one parameter of a converged chain about 1 - 0.95^np of the time (23% for 5).
+  # "converged" needs |z| below the Bonferroni limit at 5%, "failed" means |z| beyond the limit at 0.1%.
+  z_ok   <- stats::qnorm(1 - 0.05  / (2 * np))
+  z_fail <- stats::qnorm(1 - 0.001 / (2 * np))
+  # Heidelberger-Welch stationarity and half-width tests (MD-8), reported alongside the verdict.
+  hw <- try(coda::heidel.diag(S), silent = TRUE)
+  hw_col <- function(col) {
+    out <- stats::setNames(rep(NA_character_, np), nm)
+    if (!inherits(hw, "try-error")) {
+      v <- hw[, col]; names(v) <- rownames(hw)
+      out[names(v)] <- ifelse(is.na(v), NA_character_, ifelse(v == 1, "passed", "failed"))
+    }
+    out
+  }
+  cc <- if (np > 1) coda::crosscorr(S) else NULL                         # cross-correlations (MD-8)
   
   ## Raftery-Lewis burn-in (M), total (N), dependence factor (I)
   rI <- stats::setNames(rep(NA_real_, np), nm); rM <- NA_real_; rN <- NA_real_
@@ -178,8 +203,8 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   ## ---- per-parameter verdict + table ---------------------------------------
   status <- vapply(seq_len(np), function(i) {
     z <- abs(gz[nm[i]]); I <- rI[nm[i]]; e <- ess[nm[i]]
-    if ((is.finite(z) && z > 3) || (is.finite(I) && I > 5) || (is.finite(e) && e < ess_min / 2)) "failed"
-    else if (is.finite(z) && z < 2 && (!is.finite(I) || I < 5) && is.finite(e) && e >= ess_min) "converged"
+    if ((is.finite(z) && z > z_fail) || (is.finite(I) && I > 5) || (is.finite(e) && e < ess_min / 2)) "failed"
+    else if (is.finite(z) && z < z_ok && (!is.finite(I) || I < 5) && is.finite(e) && e >= ess_min) "converged"
     else "borderline"
   }, character(1))
   tab <- data.frame(parameter = nm,
@@ -187,6 +212,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
                     hpd_low = hpd[nm, 1], hpd_high = hpd[nm, 2],
                     ess = round(ess[nm], 1),
                     geweke_z = round(gz[nm], 2), raftery_I = round(rI[nm], 2),
+                    heidel_stationarity = hw_col("stest")[nm], heidel_halfwidth = hw_col("htest")[nm],
                     status = status, row.names = NULL, stringsAsFactors = FALSE)
   converged <- all(status == "converged")
   
@@ -226,14 +252,16 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   sp  <- file.path(output_files_dir, "mcmc_diagnostics.txt")
   con <- file(sp, "w")
   writeLines(c("BIGf90 MCMC diagnostics",
-               sprintf("samples: %d | thin: %d | overall: %s",
-                       n, thin, if (converged) "CONVERGED" else "NOT CONVERGED"),
+               sprintf("samples: %d | thin: %s | overall: %s",                        # thin need not be whole (MD-7)
+                       n, format(thin), if (converged) "CONVERGED" else "NOT CONVERGED"),
                "", "== Per-parameter table =="), con)
   utils::capture.output(print(tab, row.names = FALSE), file = con)
   writeLines(c("",
                "== What to look for (per parameter) ==",
                "  ess        effective sample size  (want >= 100; higher is better)",
-               "  geweke_z   start-vs-end z-score    (want |z| < 2; |z| > 3 = drift / not stationary)",
+               sprintf("  geweke_z   start-vs-end z-score    (want |z| < %.2f; |z| > %.2f = drift / not stationary;", z_ok, z_fail),
+               sprintf("             limits are Bonferroni-corrected for %d parameters at 5%% and 0.1%%)", np),
+               "  heidel_*   Heidelberger-Welch stationarity and half-width tests (reported, not in the verdict)",
                "  raftery_I  dependence factor       (want < 5; on stored samples; large = slow mixing / a variance stuck near 0)",
                "  status     per-parameter verdict   (want 'converged'; 'borderline'/'failed' = run longer)",
                "  mean, median, 95% HPD [low, high]  = posterior estimate and credible interval"), con)
@@ -249,6 +277,10 @@ mcmc_diagnostics <- function(input_files_dir = ".",
               if (length(h_list) > 1) paste0(names(h_list)[i], ": ") else "",
               x$mean, x$median, x$hpd_low, x$hpd_high)
     }, character(1))), con)
+  }
+  if (!is.null(cc)) {
+    writeLines(c("", "== Cross-correlations between parameters =="), con)
+    utils::capture.output(print(round(cc, 3)), file = con)
   }
   close(con)
   
@@ -298,7 +330,9 @@ mcmc_diagnostics <- function(input_files_dir = ".",
     }
   }
 
+  plt_crosscorr <- function() coda::crosscorr.plot(S)     # cross-correlation matrix (MD-8)
   sets <- list(trace = plt_trace, autocorr = plt_autocorr, geweke = plt_geweke, qq = plt_qq)
+  if (np > 1) sets <- c(sets, list(crosscorr = plt_crosscorr))
 
   ## combined multi-page PDF (all sets)
   pp <- file.path(output_files_dir, "mcmc_diagnostics.pdf")
@@ -319,16 +353,20 @@ mcmc_diagnostics <- function(input_files_dir = ".",
     }
   }
 
-  ## QQ also rendered to the active device (RStudio Plots pane)
-  op_screen <- graphics::par(no.readonly = TRUE)
-  on.exit(graphics::par(op_screen), add = TRUE)
-  plt_qq()
+  ## QQ also rendered to the active device (RStudio Plots pane, or a knitted document); not under
+  ## Rscript, where it only created Rplots.pdf in the working directory (MD-6)
+  if (interactive() || isTRUE(getOption("knitr.in.progress"))) {
+    op_screen <- graphics::par(no.readonly = TRUE)
+    on.exit(graphics::par(op_screen), add = TRUE)
+    plt_qq()
+  }
   
   if (verbose) {
     base::message(sprintf("mcmc_diagnostics: %s (%d/%d parameters). ESS(min) = %.0f.",
                           if (converged) "CONVERGED" else "NOT CONVERGED",
                           sum(status == "converged"), np, min(ess)))
-    base::message("  targets: ess >= 100 (higher better) | |geweke_z| < 2 | raftery_I < 5")
+    base::message(sprintf("  targets: ess >= 100 (higher better) | |geweke_z| < %.2f (%d parameters) | raftery_I < 5",
+                          z_ok, np))
     if (!is.null(suggested))
       base::message(sprintf("  suggested run_gibbs: gibbs_iter=%d, gibbs_burn=%d, gibbs_keep=%d",
                             suggested$gibbs_iter, suggested$gibbs_burn, suggested$gibbs_keep))
@@ -340,6 +378,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   
   invisible(list(table = tab, converged = converged, suggested = suggested,
                  heritability = heritability, mcmc = S, effective_size = ess,
-                 geweke = gew, raftery = raf, stats_file = sp, plot_file = pp,
-                 plot_files = plot_files))
+                 geweke = gew, geweke_limits = c(converged = z_ok, failed = z_fail),
+                 raftery = raf, heidel = if (inherits(hw, "try-error")) NULL else hw, crosscorr = cc,
+                 stats_file = sp, plot_file = pp, plot_files = plot_files))
 }

@@ -33,3 +33,38 @@ test_that("suggested storage interval follows the autocorrelation, in rounds", {
   lag <- which(abs(acf(V[, 1], lag.max = 200, plot = FALSE)$acf[-1]) < 0.1)[1]   # phi = 0.9 -> about 22
   expect_equal(r$suggested$gibbs_keep, 5L * as.integer(lag))
 })
+
+test_that("Geweke limits are corrected for the number of parameters (MD-4)", {
+  skip_if_not_installed("coda")
+  set.seed(11); n <- 4000; conv <- logical(40)
+  for (k in seq_along(conv)) {                                 # 40 converged chains, 5 parameters + h2
+    V <- cbind(rgamma(n, 300, 1000), rgamma(n, 100, 1000), rgamma(n, 200, 1000), rgamma(n, 600, 1000))
+    d <- tempfile(); dir.create(d)
+    write_gibbs_samples(file.path(d, "gibbs_samples"), desc4, V, seq(20010, by = 10, length.out = n))
+    r <- diag_quiet(d); conv[k] <- r$converged
+  }
+  np <- nrow(r$table)
+  expect_equal(unname(r$geweke_limits), stats::qnorm(1 - c(0.05, 0.001) / (2 * np)))
+  # with |z| < 2 for every parameter about 1 - 0.95^np of converged chains fail; corrected, about 5%
+  expect_gte(mean(conv), 0.85)
+})
+
+test_that("Heidelberger-Welch and cross-correlations are reported, and no Rplots.pdf is left (MD-6, MD-8)", {
+  skip_if_not_installed("coda")
+  set.seed(12); n <- 4000
+  V <- cbind(rgamma(n, 300, 1000), rgamma(n, 100, 1000), rgamma(n, 200, 1000), rgamma(n, 600, 1000))
+  d <- tempfile(); dir.create(d)
+  write_gibbs_samples(file.path(d, "gibbs_samples"), desc4, V, seq(20010, by = 10, length.out = n))
+  old <- setwd(d); on.exit(setwd(old), add = TRUE)
+  while (grDevices::dev.cur() > 1) grDevices::dev.off()       # no device open, as under Rscript
+  r <- suppressWarnings(suppressMessages(mcmc_diagnostics(input_files_dir = d, animal_effect = 3, verbose = FALSE,
+                                                          separate_plots = TRUE)))
+  expect_false(file.exists(file.path(d, "Rplots.pdf")))
+  expect_true(all(r$table$heidel_stationarity %in% c("passed", "failed")))
+  expect_true(all(c("heidel_stationarity", "heidel_halfwidth") %in% names(r$table)))
+  expect_false(is.null(r$heidel))
+  expect_equal(dim(r$crosscorr), c(nrow(r$table), nrow(r$table)))
+  expect_true(file.exists(file.path(d, "mcmc_crosscorr.pdf")))
+  txt <- readLines(r$stats_file)
+  expect_true(any(grepl("Cross-correlations", txt)) && any(grepl("Bonferroni", txt)))
+})

@@ -54,12 +54,15 @@ combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
 }
 \value{
 (invisibly) a list with: \code{table} (the per-parameter data frame:
-mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
+mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, heidel_stationarity,
+heidel_halfwidth, status),
 \code{converged} (overall logical), \code{suggested} (a list of run_gibbs
 gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (mean,
 median, 95\% HPD, MCSE, SD; or NULL; for a multiple-trait model a list of these,
 one per trait, named trait1, trait2, ...), the raw \code{mcmc} object, the
-\code{effective_size} / \code{geweke} / \code{raftery} diagnostics, the
+\code{effective_size} / \code{geweke} / \code{raftery} / \code{heidel} diagnostics,
+\code{geweke_limits} (the corrected |z| limits for "converged" and "failed"), \code{crosscorr}
+(the cross-correlation matrix, NULL for one parameter), the
 \code{stats_file} / \code{plot_file} paths, and \code{plot_files} (the per-set
 plot paths when \code{separate_plots = TRUE}, otherwise empty).
 }
@@ -78,10 +81,15 @@ between traits left out of the phenotypic variance). Parameters are named from t
 descriptors in \code{gibbs_samples}: \code{var_eff<k>}, \code{cov_<k>_<l>} and
 \code{residual_var}, with a trait suffix (\code{_t1}, \code{_t1_t2}) in multiple-trait
 models. For each parameter it reports the posterior mean, SD and median,
-the 95\% HPD interval, the effective sample size (ESS), the Geweke z and the
+the 95\% HPD interval, the effective sample size (ESS), the Geweke z, the
 Raftery-Lewis dependence factor (computed on the stored samples, so it does not depend on the
-storage interval), and a \code{status} of "converged",
-"borderline" or "failed". A \code{warning} is emitted if any parameter has not
+storage interval) and the Heidelberger-Welch stationarity and half-width tests, and a
+\code{status} of "converged", "borderline" or "failed". A parameter is "converged" when its ESS is
+at least 100, its dependence factor below 5 and its Geweke |z| below the two-sided 5\% limit
+Bonferroni-corrected for the number of parameters (2.39 for 3 parameters, 2.58 for 5), and "failed"
+when |z| exceeds the corrected 0.1\% limit, the dependence factor exceeds 5 or the ESS is below 50.
+The Heidelberger-Welch results are reported but do not enter the status. Only one chain is used,
+so between-chain diagnostics such as R-hat are not available. A \code{warning} is emitted if any parameter has not
 converged. It also returns suggested \code{run_gibbs()} settings: burn-in and length from the
 Raftery-Lewis diagnostic and the effective sample size (in sampler rounds), and a storage interval
 from the lag at which the autocorrelation drops below 0.1; and the heritability
@@ -90,9 +98,9 @@ posterior with a 95\% HPD interval.
 By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
 set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead. A
-multi-page PDF (trace/density, autocorrelation, Geweke and normal-QQ) is written
-to \code{output_files_dir}; the normal-QQ plots are also rendered to the active device
-(RStudio Plots pane when running interactively).
+multi-page PDF (trace/density, autocorrelation, Geweke, normal-QQ and, with more than one
+parameter, cross-correlation) is written to \code{output_files_dir}; the normal-QQ plots are also
+drawn on the active device in an interactive session or a knitted document.
 }
 \examples{
 \dontrun{
@@ -105,5 +113,6 @@ d$converged; d$table; d$suggested        # verdict, table, re-run recipe
 \references{
 Vallejo RL et al. (2024) Aquaculture 586:740819. Plummer M et al.
 (2006) CODA: convergence diagnosis and output analysis for MCMC. R News 6:7-11.
-Geweke J (1992). Raftery AE, Lewis SM (1992). Willham RL (1972) J Anim Sci 35:1288-1293.
+Geweke J (1992). Raftery AE, Lewis SM (1992). Heidelberger P, Welch PD (1983) Oper Res
+31:1109-1144. Willham RL (1972) J Anim Sci 35:1288-1293.
 }
