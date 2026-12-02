@@ -15,7 +15,9 @@
 #'
 #' @return (invisibly) a named character vector of the files postgibbsf90 wrote in this run
 #'   (postmean, postsd, postgibbs_samples, ... and run_postgibbs.log); names are file names, values
-#'   full paths.
+#'   full paths. Its attribute \code{"samples"} gives, from the log, the number of stored samples
+#'   postgibbsf90 read (\code{read}, rounds \code{first_round} to \code{last_round}) and used
+#'   (\code{used}); the function stops when none were used and warns when the log does not say.
 #'
 #' @examples
 #' \dontrun{
@@ -74,6 +76,20 @@ run_postgibbs <- function(path_2_execs,
                                        "gibbs_samples directly and do not need postgibbsf90."))
 
   # Move result files to output directory if different from input: only postgibbsf90 outputs of this run
+  # postgibbsf90 takes its answers by position, so confirm from its log what it actually used (PG-2):
+  # a version that asked one more question would shift every answer without an error.
+  used <- .postgibbs_log_info("run_postgibbs.log")
+  if(is.null(used))
+    warning("Could not read from run_postgibbs.log how many samples postgibbsf90 used. Its questions may ",
+            "differ from those this function answers (parameter file, burn-in, every n-th sample, 0); check the log.",
+            call. = FALSE)
+  else if(used$used < 1)
+    stop("postgibbsf90 used no samples: ", used$read, " stored samples (rounds ", used$first_round, " to ",
+         used$last_round, ") and none left after postgibbs_burn = ", postgibbs_burn, ". See ",
+         file.path(input_files_dir, "run_postgibbs.log"), call. = FALSE)
+  else if(verbose)
+    message(sprintf("run_postgibbs: postgibbsf90 used %d of %d stored samples (rounds %d to %d; burn-in answer %s, every n-th answer %s).",
+                    used$used, used$read, used$first_round, used$last_round, postgibbs_burn, postgibbs_keep))
   files_res <- c(base::list.files(pattern = "^post"), "run_postgibbs.log")
   files_res <- files_res[.is_fresh(files_res, post_start)]
   if(output_files_dir != input_files_dir)
@@ -89,5 +105,27 @@ run_postgibbs <- function(path_2_execs,
     }
   }
   setwd(cur_dir)
-  invisible(.out_paths(output_files_dir, files_res))
+  out <- .out_paths(output_files_dir, files_res)
+  attr(out, "samples") <- used
+  invisible(out)
+}
+
+# Samples postgibbsf90 read and used, from its log ("Read N samples from round A to B",
+# "# samples after burn-in used = U"); NULL when those lines are missing.
+#' @noRd
+.postgibbs_log_info <- function(log) {
+  l <- if (file.exists(log)) readLines(log, warn = FALSE) else character(0)
+  num <- function(pattern, k = 1) {
+    x <- grep(pattern, l, value = TRUE)
+    if (!length(x)) return(NA_real_)
+    v <- suppressWarnings(as.numeric(regmatches(x[1], gregexpr("[0-9]+", x[1]))[[1]]))
+    if (length(v) >= k) v[k] else NA_real_
+  }
+  read  <- num("Read +[0-9]+ +samples from round", 1)
+  first <- num("Read +[0-9]+ +samples from round", 2)
+  last  <- num("Read +[0-9]+ +samples from round", 3)
+  used  <- num("samples after burn-in used", 1)
+  every <- num("Every n-th stored in gibbs_samples", 1)
+  if (anyNA(c(read, used))) return(NULL)
+  list(read = read, first_round = first, last_round = last, used = used, stored_every = every)
 }

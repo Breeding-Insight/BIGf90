@@ -29,7 +29,9 @@ run_postgibbs(
 \value{
 (invisibly) a named character vector of the files postgibbsf90 wrote in this run
 (postmean, postsd, postgibbs_samples, ... and run_postgibbs.log); names are file names, values
-full paths.
+full paths. Its attribute \code{"samples"} gives, from the log, the number of stored samples
+postgibbsf90 read (\code{read}, rounds \code{first_round} to \code{last_round}) and used
+(\code{used}); the function stops when none were used and warns when the log does not say.
 }
 \description{
 This function runs postgibbsf90 using the renf90.par file used to run gibbsf90+

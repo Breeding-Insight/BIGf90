@@ -36,3 +36,27 @@ test_that("run_predf validates its arguments", {
   expect_error(run_predf(path_2_execs = execs, input_files_dir = d2, output_files_dir = d2, snp_file = "missing.geno"),
                "Genotype file not found")
 })
+
+test_that("run_postgibbs confirms from the log how many samples postgibbsf90 used (PG-2)", {
+  skip_on_os("windows")
+  ex <- tempfile(); dir.create(ex); d <- tempfile(); dir.create(d)
+  writeLines("DATAFILE", file.path(d, "renf90.par"))
+  fake <- function(used) {
+    p <- file.path(ex, "postgibbsf90")
+    writeLines(c("#!/bin/sh", "read par; read burn; read every; read graph",
+                 "echo ' Read       1500  samples from round        5010  to       20000'",
+                 if (!is.na(used)) sprintf("echo ' # samples after burn-in used =       %d'", used),
+                 "echo ' G matrix for effect =    2' > postmean"), p)
+    Sys.chmod(p, "755")
+  }
+  fake(1400)
+  expect_message(r <- run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 100, postgibbs_keep = 1, verbose = TRUE),
+                 "used 1400 of 1500 stored samples \\(rounds 5010 to 20000")
+  expect_identical(attr(r, "samples")$used, 1400)
+  fake(0)
+  expect_error(suppressMessages(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 5000, postgibbs_keep = 1,
+                                              verbose = FALSE)), "used no samples")
+  fake(NA)
+  expect_warning(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 1, postgibbs_keep = 1, verbose = FALSE),
+                 "Could not read from run_postgibbs.log")
+})
