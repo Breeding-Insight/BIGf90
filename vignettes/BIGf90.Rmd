@@ -27,7 +27,7 @@ vignette: >
 ```{r, echo=FALSE}
 knitr::opts_chunk$set(
   echo = TRUE,
-  eval = FALSE,          # steps call the external BLUPf90 programs, so code is shown but not run
+  eval = FALSE,          # BLUPf90 steps are shown but not run; the toy-data chunks set eval = TRUE
   message = FALSE,
   warning = FALSE,
   fig.align = "center",
@@ -69,12 +69,14 @@ module, R-side post-processors, and higher-level workflows that chain the module
 |                    | clean_ebvs()  | (R)            | Key the (G)EBVs back to original IDs                  |
 |                    | manhattan_plot()| (R)          | GWAS Manhattan plot (variance explained or -log10 p)  |
 |                    | qq_plot()     | (R)            | GWAS QQ plot + genomic inflation lambda               |
-| **Workflows**      | run_cva()     | renumf90 + blupf90+ | K-fold cross-validation (ability, dispersion, bias, accuracy) |
+| **Workflows**      | run_cva()     | renumf90 + blupf90+ | K-fold cross-validation (ability, dispersion, mean bias, accuracy) |
 |                    | run_gwas()    | preGSf90 + blupf90+ + postGSf90 | ssGBLUP / wssGBLUP GWAS pipeline      |
 
-Because these functions call the external BLUPf90 executables, the code below is
-shown but not executed when the vignette is built &mdash; run it locally with the
-programs installed.
+Because these functions call the external BLUPf90 executables, the code that runs
+them is shown but not executed when the vignette is built &mdash; run it locally with the
+programs installed. The R-side steps (building the input files, heritability, convergence
+diagnostics, cleaning the breeding values and the GWAS plots) are run on a small toy data
+set shipped with the package, so their output below is real.
 
 # Workflow at a glance
 
@@ -121,6 +123,22 @@ animal_effect <- 3       # animal effect's NUMBER in the model (for calc_h2 / cl
 missing_code  <- -999    # missing-phenotype code
 ```
 
+## The toy data set
+
+The package ships a small simulated population with the outputs of real BLUPf90 runs on
+it (inst/extdata/toy; its README.txt lists the programs' versions and how the data were
+made). The chunks marked "toy data" below read these files, so they run anywhere, without
+the BLUPf90 programs. Model: phenotype = contemporary group (effect 1) + animal (effect 2)
++ residual, simulated with h2 = 0.30; 180 of the 310 animals are genotyped for 600 SNPs on
+3 chromosomes, with 8 QTL on chromosomes 1 and 2.
+
+```{r toy-setup, eval = TRUE}
+library(BIGf90)
+toy <- system.file("extdata", "toy", package = "BIGf90")
+tmp <- tempfile("bigf90_vignette_"); dir.create(tmp)   # outputs of the toy chunks go here
+list.files(toy, recursive = TRUE)
+```
+
 Two "animal" indices, easy to mix up: in write_par() below, random is the animal
 effect's **column in the data file**; in calc_h2() / mcmc_diagnostics() / clean_ebvs() /
 run_cva(), animal_effect is its **number in the model**. These are usually different
@@ -156,6 +174,15 @@ Manhattan positions) to map_out: a header line SNP_ID CHR POS SNP_NAME, then one
 SNP with integer chromosome and position, as preGSf90 and postGSf90 require. Chromosomes
 X, Y, XY and MT are written as 23 to 26.
 
+```{r toy-geno, eval = TRUE}
+# toy data: 10 animals x 40 SNPs in the PLINK --recode12 layout
+ids <- write_geno(ped = file.path(toy, "raw", "geno_slice.ped"),
+                  map = file.path(toy, "raw", "geno_slice.map"),
+                  file = file.path(tmp, "geno.txt"), map_out = file.path(tmp, "geno.mapout"))
+readLines(file.path(tmp, "geno.txt"), n = 3)
+readLines(file.path(tmp, "geno.mapout"), n = 4)
+```
+
 ## Parameter file
 
 renumf90 needs a parameter file describing the model. Build it from R (or write it
@@ -184,23 +211,35 @@ write_par(
 )
 ```
 
+For the toy data, the phenotype file has the animal ID in column 1, the contemporary
+group in column 2 and the trait in column 3:
+
+```{r toy-par, eval = TRUE}
+# toy data
+head(read.table(file.path(toy, "raw", "pheno.txt"), col.names = c("id", "cg", "y")), 3)
+lines <- write_par(file = file.path(tmp, "toy.par"), datafile = "pheno.txt", traits = 3,
+                   residual_variance = 0.70,
+                   effects = list(cg     = list(col = 2, type = "cross", class = "alpha"),
+                                  animal = list(col = 1, type = "cross", class = "alpha")),
+                   random = 1, covariances = 0.30, pedigree_file = "ped.txt",
+                   ped_depth = 0, inbreeding = TRUE, missing_value = -999,
+                   options = "sol se")
+cat(lines, sep = "\n")
+```
+
+The file is the one used to build blup/ in the toy data (raw/toy_blup.par).
+
 # Renumber the model
 
-run_renum() runs RENUMF90 in a fresh directory and writes the renumbered
-renf90.par, renf90.dat, renadd0*.ped and the genomic side files. A small
-helper keeps each analysis in its own folder and moves the optional inbreeding file.
+run_renum() runs RENUMF90 and writes the renumbered renf90.par, renf90.dat,
+renadd0*.ped, renf90.inb and the genomic side files into output_files_dir, keeping
+each analysis in its own folder. It returns the paths of those files.
 
 ```{r}
-prep_renum <- function(par_file, out_dir) {
-  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-  run_renum(path_2_execs, raw_par_file = file.path(base_dir, par_file),
-            output_files_dir = out_dir, verbose = FALSE)
-  inb <- file.path(base_dir, "renf90.inb")
-  if (file.exists(inb)) file.rename(inb, file.path(out_dir, "renf90.inb"))
-  normalizePath(out_dir)
-}
-
-out <- prep_renum("model.par", file.path(base_dir, "renumbered"))
+out <- file.path(base_dir, "renumbered")
+dir.create(out, showWarnings = FALSE)
+run_renum(path_2_execs, raw_par_file = file.path(base_dir, "model.par"),
+          output_files_dir = out, verbose = FALSE)
 ```
 
 # Variance components
@@ -230,6 +269,15 @@ h <- calc_h2(animal_effect = animal_effect, input_files_dir = out,
 c(h2 = h$h2, sd = h$h2_sd)
 ```
 
+```{r toy-h2, eval = TRUE}
+# toy data: 20,000 rounds, burn-in 5,000, every 10th sample stored
+h_post <- calc_h2(animal_effect = 2, input_files_dir = file.path(toy, "gibbs"), verbose = FALSE)
+h_samp <- calc_h2(animal_effect = 2, input_files_dir = file.path(toy, "gibbs"),
+                  from_postmean = FALSE, verbose = FALSE)
+c(postmean = h_post$h2, samples = h_samp$h2, sd = h_samp$h2_sd,
+  hpd_low = h_samp$h2_hpd_low, hpd_high = h_samp$h2_hpd_high)
+```
+
 ## Convergence diagnostics
 
 Before trusting the variance components, check that the Gibbs chain mixed and
@@ -244,6 +292,14 @@ autocorrelation, Geweke, normal-QQ) alongside a text summary.
 d <- mcmc_diagnostics(input_files_dir = out, animal_effect = animal_effect)
 d$effective_size     # per-parameter effective sample size
 d$geweke             # Geweke z-scores (|z| > ~2 suspect)
+```
+
+```{r toy-mcmc, eval = requireNamespace("coda", quietly = TRUE)}
+# toy data; the PDF and text summary go to tmp
+d <- mcmc_diagnostics(input_files_dir = file.path(toy, "gibbs"), animal_effect = 2,
+                      output_files_dir = tmp, verbose = FALSE)
+d$table[, c("mean", "hpd_low", "hpd_high", "ess", "geweke_z", "status")]
+d$converged
 ```
 
 Rough reading: Geweke |z| within about 2 and a Raftery-Lewis dependence factor below
@@ -273,6 +329,16 @@ new records or produce validation statistics from a fitted model, run_predict()
 wraps predictf90 in the same directory; by default its adjusted phenotypes (y*) are
 corrected for the fixed effects only (argument include_effects).
 
+```{r toy-ebvs, eval = TRUE}
+# toy data: blupf90+ was run with OPTION sol se, so SE and reliability are added
+e <- clean_ebvs(animal_effect = 2, solutions_output_name = "ebvs_clean.txt",
+                input_files_dir = file.path(toy, "blup"), output_files_dir = tmp)
+head(e)
+truth <- read.csv(file.path(toy, "raw", "truth.csv"))
+m <- merge(e, truth, by.x = "ID", by.y = "id")
+c(cor_ebv_tbv = cor(m$EBV, m$tbv), mean_rel = mean(m$REL))  # realised vs expected accuracy^2: cor^2 ~ mean REL
+```
+
 # Cross-validation
 
 run_cva() runs K-fold cross-validation, writes a results table and returns it
@@ -300,6 +366,12 @@ cv_results.txt reports, using the phenotype corrected for fixed effects (y\*):
 of y\* on ebv^ (1 = no dispersion bias; below 1 the ebvs are over-dispersed), **mean bias**
 = the mean of y\* minus ebv^ over validation records (0 = no level bias), and **accuracy** =
 predictive ability / sqrt(h2). Versions before 1.0.2 called the dispersion slope "bias".
+
+The toy data's cv_results.txt (2 runs x 5 folds, h2 from the Gibbs run above):
+
+```{r toy-cv, eval = TRUE}
+cat(readLines(file.path(toy, "cv", "cv_results.txt")), sep = "\n")
+```
 
 For genomic runs, genotyped_only controls the reference set:
 
@@ -389,6 +461,23 @@ manhattan_plot(gp, statistic = "pvalue",
                threshold = c("bonferroni", "fdr"), alpha = 0.05,
                main = "Exact single-step GWAS p-values",
                save_to = file.path(gp$run_dir, "manhattan_pvalue.png"))
+```
+
+On the toy data (run_gwas() with iterations = 1, snp_pvalue = TRUE and windows of 10
+SNPs; the QTL are on chromosomes 1 and 2):
+
+```{r toy-gwas, eval = TRUE, fig.height = 3.5}
+# toy data
+gw <- file.path(toy, "gwas")
+manhattan_plot(gw, by = "window", main = "Toy data: variance explained by 10-SNP windows")
+mp <- manhattan_plot(gw, statistic = "pvalue", threshold = c("bonferroni", "fdr"),
+                     main = "Toy data: single-step GWAS p-values")
+attr(mp, "thresholds")     # -log10 p of the lines, from all SNPs
+```
+
+```{r toy-qq, eval = TRUE, fig.width = 7, fig.height = 3}
+lam <- qq_plot(gw, per_chromosome = TRUE)
+lam                        # chromosome 3 has no QTL
 ```
 
 If (and only if) the QQ plot shows genuine inflation, gc_correct = TRUE applies a
