@@ -6,22 +6,25 @@
 \usage{
 mcmc_diagnostics(
   input_files_dir = ".",
-  random_effect = NULL,
+  animal_effect = NULL,
   source = c("gibbs", "postgibbs"),
   genetic_col = 1,
   cov_weight = 1,
-  output_dir = NULL,
+  output_files_dir = NULL,
   separate_plots = FALSE,
   plot_format = c("pdf", "png"),
-  verbose = TRUE
+  verbose = TRUE,
+  random_effect = NULL,
+  output_dir = NULL
 )
 }
 \arguments{
 \item{input_files_dir}{directory holding the sample file. Defaults to ".".}
 
-\item{random_effect}{the effect number of the additive (animal) genetic effect,
-used to label the genetic variance and derive heritability. NULL skips the
-labelling / heritability (diagnostics still run on the raw components).}
+\item{animal_effect}{the effect number of the additive (animal) genetic effect (the number
+under RANDOM_GROUP in renf90.par), used to label the genetic variance and derive
+heritability. NULL skips the labelling / heritability (diagnostics still run on the raw
+components). Called \code{random_effect} before 1.0.2.}
 
 \item{source}{which sample file to read: "gibbs" (default, gibbsf90+
 \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).}
@@ -34,8 +37,8 @@ gibbs_samples present the columns are labelled from its parameter descriptors.}
 in the phenotypic variance used for heritability; default 1 (Willham 1972). See
 \code{\link{calc_h2}}, which uses the same calculation.}
 
-\item{output_dir}{directory for the PDF and text outputs. NULL uses
-\code{input_files_dir}.}
+\item{output_files_dir}{directory for the PDF and text outputs. NULL uses
+\code{input_files_dir}. Called \code{output_dir} before 1.0.2.}
 
 \item{separate_plots}{logical (default FALSE); if TRUE, also write each diagnostic set
 (trace/density, autocorrelation, Geweke, normal-QQ) to its own file, in addition to the
@@ -45,6 +48,9 @@ combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
 "pdf" (default, vector) or "png" (300 dpi). The combined PDF is always a PDF.}
 
 \item{verbose}{logical; if TRUE prints the verdict, suggested settings and paths.}
+
+\item{random_effect, output_dir}{deprecated names of \code{animal_effect} and
+\code{output_files_dir}; still accepted with a warning, and removed in BIGf90 2.0.}
 }
 \value{
 (invisibly) a list with: \code{table} (the per-parameter data frame:
@@ -66,7 +72,7 @@ with a 95\% HPD interval.
 }
 \details{
 It builds a \code{coda} mcmc object from the sampled (co)variance components
-(and, when the genetic effect is identified via random_effect, the derived
+(and, when the genetic effect is identified via animal_effect, the derived
 heritability, computed as in \code{\link{calc_h2}}: one per trait, with covariances
 between traits left out of the phenotypic variance). Parameters are named from the
 descriptors in \code{gibbs_samples}: \code{var_eff<k>}, \code{cov_<k>_<l>} and
@@ -85,13 +91,13 @@ By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
 set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead. A
 multi-page PDF (trace/density, autocorrelation, Geweke and normal-QQ) is written
-to \code{output_dir}; the normal-QQ plots are also rendered to the active device
+to \code{output_files_dir}; the normal-QQ plots are also rendered to the active device
 (RStudio Plots pane when running interactively).
 }
 \examples{
 \dontrun{
 # after run_gibbs(...) [and optionally run_postgibbs(...)]:
-d <- mcmc_diagnostics(input_files_dir = "renumbered", random_effect = 3)
+d <- mcmc_diagnostics(input_files_dir = "renumbered", animal_effect = 3)
 d$converged; d$table; d$suggested        # verdict, table, re-run recipe
 }
 

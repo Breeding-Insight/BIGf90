@@ -22,8 +22,8 @@ test_that("direct-maternal h2 uses Willham's phenotypic variance in every functi
   skip_if_not_installed("coda")
   V <- chain(true_mat); d <- tempfile(); dir.create(d)
   write_gibbs_samples(file.path(d, "gibbs_samples"), desc_mat, V, seq(1001, length.out = nrow(V)))
-  h_s <- calc_h2(random_effect = 2, input_files_dir = d, from_postmean = FALSE, verbose = FALSE)
-  dg  <- diag_h2(d, random_effect = 2)
+  h_s <- calc_h2(animal_effect = 2, input_files_dir = d, from_postmean = FALSE, verbose = FALSE)
+  dg  <- diag_h2(d, animal_effect = 2)
   expect_equal(h_s$h2, mean(willham(V)))
   expect_equal(unname(dg$heritability$mean), h_s$h2)                    # same number in both functions
   expect_equal(h_s$sigma_p, mean(rowSums(V)))
@@ -36,7 +36,7 @@ test_that("direct-maternal h2 uses Willham's phenotypic variance in every functi
   writeLines(c("RANDOM_RESIDUAL VALUES", "  0.50000", " RANDOM_GROUP", "     2     3", " RANDOM_TYPE",
                " add_an_upginb", " FILE", "renadd02.ped", "(CO)VARIANCES", "  0.30000  -0.06000",
                " -0.06000   0.20000"), file.path(d, "renf90.par"))
-  h_p <- calc_h2(random_effect = 2, input_files_dir = d, verbose = FALSE)        # effects 2 3 from renf90.par
+  h_p <- calc_h2(animal_effect = 2, input_files_dir = d, verbose = FALSE)        # effects 2 3 from renf90.par
   expect_equal(h_p$h2, 0.30 / 0.94)                    # e89625e gave 0.30 / 0.80 (maternal terms dropped)
   expect_equal(calc_h2(2, d, cov_weight = 0, verbose = FALSE)$h2, 0.30 / 1.00)
   writeLines(c(" G matrix for effect =           2           3", "  0.30000     -0.60000E-01",
@@ -72,7 +72,7 @@ test_that("two-trait model: one h2 per trait, between-trait covariances left out
   h1 <- mean(V[, 1] / (V[, 1] + V[, 4])); h2 <- mean(V[, 3] / (V[, 3] + V[, 6]))
   h <- calc_h2(2, d, from_postmean = FALSE, verbose = FALSE)
   expect_equal(h$h2, c(trait1 = h1, trait2 = h2))
-  dg <- diag_h2(d, random_effect = 2)
+  dg <- diag_h2(d, animal_effect = 2)
   expect_equal(dg$table$parameter[1:6], c("genetic_var_t1", "cov_eff2_t1_t2", "genetic_var_t2",
                                           "residual_var_t1", "residual_cov_t1_t2", "residual_var_t2"))
   expect_equal(unname(c(dg$heritability$trait1$mean, dg$heritability$trait2$mean)), c(h1, h2))
@@ -87,14 +87,14 @@ test_that("postgibbs_samples is labelled from gibbs_samples (U-8)", {
   V <- chain(true_2t); d <- tempfile(); dir.create(d)
   write_gibbs_samples(file.path(d, "gibbs_samples"), desc_2t, V, seq(1001, length.out = nrow(V)))
   write_postgibbs(file.path(d, "postgibbs_samples"), V, seq(1001, length.out = nrow(V)))
-  a <- diag_h2(d, random_effect = 2, source = "postgibbs")
-  b <- diag_h2(d, random_effect = 2)
+  a <- diag_h2(d, animal_effect = 2, source = "postgibbs")
+  b <- diag_h2(d, animal_effect = 2)
   expect_equal(a$table$parameter, b$table$parameter)
   expect_equal(a$heritability, b$heritability)
 
   file.remove(file.path(d, "gibbs_samples"))                  # no labels: no heritability, and a warning
   grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
-  expect_warning(r <- mcmc_diagnostics(input_files_dir = d, random_effect = 2, source = "postgibbs",
+  expect_warning(r <- mcmc_diagnostics(input_files_dir = d, animal_effect = 2, source = "postgibbs",
                                        verbose = FALSE), "cannot be labelled")
   expect_null(r$heritability)
 })

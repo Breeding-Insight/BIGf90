@@ -59,6 +59,38 @@
 }
 
 ## ---------------------------------------------------------------------------
+## Argument names and return values shared by the exported functions (review finding PK-5)
+## ---------------------------------------------------------------------------
+
+# The animal effect's number in the model is `animal_effect` everywhere. The 1.0 names
+# (random_effect_col in run_cva and clean_ebvs, random_effect in calc_h2 and mcmc_diagnostics)
+# still work with a warning; they will be removed in BIGf90 2.0.
+#' @noRd
+.deprecated_arg <- function(old_value, old_name, new_name = "animal_effect", fun) {
+  warning(fun, "(): argument '", old_name, "' is deprecated; use '", new_name,
+          "'. The old name will be removed in BIGf90 2.0.", call. = FALSE)
+  old_value
+}
+
+# Named character vector of output paths (names = file names), the value returned invisibly by
+# every wrapper around a BLUPF90 program.
+#' @noRd
+.out_paths <- function(dir, files) {
+  files <- base::unique(files)
+  p <- base::file.path(dir, files)
+  base::names(p) <- files
+  p
+}
+
+# Check a folder argument and return its absolute path.
+#' @noRd
+.check_dir <- function(dir, arg) {
+  if (!base::dir.exists(dir))
+    stop("Directory '", dir, "' (", arg, ") does not exist. Create it before running the function.", call. = FALSE)
+  base::normalizePath(dir)
+}
+
+## ---------------------------------------------------------------------------
 ## Windows-safe file handling (review findings U-5, RR-5, RR-6)
 ## ---------------------------------------------------------------------------
 

@@ -5,18 +5,23 @@
 \title{Clean ebvs}
 \usage{
 clean_ebvs(
-  random_effect_col,
+  animal_effect,
   solutions_output_name,
   multivariate = 1,
   trait_names = NULL,
-  sigma_a = NULL
+  sigma_a = NULL,
+  input_files_dir = ".",
+  output_files_dir = input_files_dir,
+  solutions_file = "solutions",
+  random_effect_col = NULL
 )
 }
 \arguments{
-\item{random_effect_col}{the effect number of the animal effect (the number used under RANDOM_GROUP in
-renf90.par, not a data-file column).}
+\item{animal_effect}{the effect number of the animal effect (the number used under RANDOM_GROUP in
+renf90.par, not a data-file column). Called \code{random_effect_col} before 1.0.2.}
 
-\item{solutions_output_name}{name for the output file.  This field should be in quotes "".}
+\item{solutions_output_name}{name for the output file, written in \code{output_files_dir} (an absolute
+path is used as is). This field should be in quotes "".}
 
 \item{multivariate}{number of traits in the model. Default 1 gives the single-trait output (ID, EBV). A value
 greater than 1 keeps every trait and writes one EBV column per trait (ID, EBV_1, ...); it is also checked
@@ -27,10 +32,22 @@ in trait order. Defaults to EBV_1, EBV_2, ...}
 
 \item{sigma_a}{optional additive variance(s) for reliabilities, one per trait. NULL takes them from
 renf90.par.}
+
+\item{input_files_dir}{folder with the solutions file, renf90.par and the renumbered pedigree (and
+renf90.inb). Defaults to the current folder.}
+
+\item{output_files_dir}{folder for the output file. Defaults to \code{input_files_dir}.}
+
+\item{solutions_file}{name of the solutions file in \code{input_files_dir}. Defaults to "solutions"
+(blupf90+); use "final_solutions" for gibbsf90+ with OPTION solution mean.}
+
+\item{random_effect_col}{deprecated name of \code{animal_effect}; still accepted with a warning, and
+removed in BIGf90 2.0.}
 }
 \value{
 (invisibly) the data frame written: ID and EBV(s), plus SE and REL columns (SE_\if{html}{\out{<trait>}}, REL_\if{html}{\out{<trait>}}
-for multi-trait) when the solutions have standard errors. The file is space-separated.
+for multi-trait) when the solutions have standard errors. Its attribute \code{"file"} is the path of the
+space-separated output file.
 }
 \description{
 This function formats BLUP solutions.
@@ -58,6 +75,9 @@ same run (e.g. AI-REML in blupf90+), pass the estimate as \code{sigma_a}.
 \dontrun{
 clean_ebvs(3, "my_clean_ebvs")                    # single trait -> ID, EBV (+ SE, REL with OPTION sol se)
 clean_ebvs(3, "my_clean_ebvs", multivariate = 3)  # 3 traits    -> ID, EBV_1, EBV_2, EBV_3
+e <- clean_ebvs(animal_effect = 3, "ebvs.txt", input_files_dir = "renumbered",
+                output_files_dir = "results")
+attr(e, "file")
 }
 
 }

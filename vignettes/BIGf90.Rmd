@@ -122,9 +122,10 @@ missing_code  <- -999    # missing-phenotype code
 ```
 
 Two "animal" indices, easy to mix up: in write_par() below, random is the animal
-effect's **column in the data file**; in calc_h2() / clean_ebvs() / run_cva(),
-random_effect_col (or random_effect) is its **number in the model**. These are
-usually different values.
+effect's **column in the data file**; in calc_h2() / mcmc_diagnostics() / clean_ebvs() /
+run_cva(), animal_effect is its **number in the model**. These are usually different
+values. (Before 1.0.2 animal_effect was called random_effect_col or random_effect; the
+old names still work with a warning until 2.0.)
 
 # Prepare inputs
 
@@ -213,7 +214,7 @@ run_gibbs(path_2_execs, input_files_dir = out, output_files_dir = out,
 run_postgibbs(path_2_execs, input_files_dir = out, output_files_dir = out,
               postgibbs_burn = 1, postgibbs_keep = 1, verbose = FALSE)
 
-h <- calc_h2(random_effect = animal_effect, input_files_dir = out)
+h <- calc_h2(animal_effect = animal_effect, input_files_dir = out)
 h$h2
 ```
 
@@ -224,7 +225,7 @@ straight from the gibbs_samples file instead, which also returns its posterior
 standard deviation.
 
 ```{r}
-h <- calc_h2(random_effect = animal_effect, input_files_dir = out,
+h <- calc_h2(animal_effect = animal_effect, input_files_dir = out,
              from_postmean = FALSE)          # read the Gibbs samples directly
 c(h2 = h$h2, sd = h$h2_sd)
 ```
@@ -240,7 +241,7 @@ and Heidelberger-Welch diagnostics &mdash; writing a multi-page PDF (trace/densi
 autocorrelation, Geweke, normal-QQ) alongside a text summary.
 
 ```{r}
-d <- mcmc_diagnostics(input_files_dir = out, random_effect = animal_effect)
+d <- mcmc_diagnostics(input_files_dir = out, animal_effect = animal_effect)
 d$effective_size     # per-parameter effective sample size
 d$geweke             # Geweke z-scores (|z| > ~2 suspect)
 ```
@@ -252,15 +253,17 @@ the chain length). Needs the coda package (install.packages("coda")).
 
 # Breeding values
 
-run_blup() and clean_ebvs() operate on the current directory, so move into the
-renumbered folder first.
+run_blup() and clean_ebvs() work in the renumbered folder (input_files_dir), like
+the other functions; both default to the current folder, as in 1.0. Each wrapper
+returns the paths of the files it wrote.
 
 ```{r}
-setwd(out)                 # run_blup / clean_ebvs work on the current folder
-run_blup(path_2_execs)
-clean_ebvs(random_effect_col = animal_effect,
-           solutions_output_name = "ebvs_clean.txt")
-setwd(base_dir)
+b <- run_blup(path_2_execs, input_files_dir = out)
+b["solutions"]             # full path of the solutions file
+e <- clean_ebvs(animal_effect = animal_effect,
+                solutions_output_name = "ebvs_clean.txt",
+                input_files_dir = out)
+head(e)
 ```
 
 ebvs_clean.txt holds the (G)EBVs keyed back to the original animal IDs (read from the renumbered
@@ -272,22 +275,24 @@ corrected for the fixed effects only (argument include_effects).
 
 # Cross-validation
 
-run_cva() runs K-fold cross-validation and writes a results table. For a genomic
-model it builds G once and reuses it across folds.
+run_cva() runs K-fold cross-validation, writes a results table and returns it
+(summary, runs and the file path). For a genomic model it builds G once and reuses it
+across folds.
 
 ```{r}
 set.seed(101919)   # repeatable folds
-run_cva(path_2_execs      = path_2_execs,
-        missing_value_code = missing_code,
-        random_effect_col  = animal_effect,
-        h2                 = h$h2,
-        num_runs           = 10,       # independent CV replicates
-        num_folds          = 5,        # folds per replicate
-        input_files_dir    = out,
-        output_files_dir   = out,
-        output_table_name  = "cv_results.txt",
-        genotyped_only     = FALSE,    # see below
-        verbose            = FALSE)
+cv <- run_cva(path_2_execs       = path_2_execs,
+              missing_value_code = missing_code,
+              animal_effect      = animal_effect,
+              h2                 = h$h2,
+              num_runs           = 10,       # independent CV replicates
+              num_folds          = 5,        # folds per replicate
+              input_files_dir    = out,
+              output_files_dir   = out,
+              output_table_name  = "cv_results.txt",
+              genotyped_only     = FALSE,    # see below
+              verbose            = FALSE)
+cv$summary
 ```
 
 cv_results.txt reports, using the phenotype corrected for fixed effects (y\*):
@@ -402,7 +407,7 @@ effects.
 
 ```{r}
 run_pregs(path_2_execs, input_files_dir = out)                 # QC + G / A22 / inverse
-setwd(out); run_blup(path_2_execs); setwd(base_dir)            # genomic BLUP
+run_blup(path_2_execs, input_files_dir = out)                  # genomic BLUP
 run_postgs(path_2_execs, input_files_dir = out)                # SNP effects + weights
 run_predf(path_2_execs, snp_file = "young_animals.geno",       # DGV for new genotypes
           input_files_dir = out, acc = TRUE)

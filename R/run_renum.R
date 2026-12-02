@@ -10,7 +10,10 @@
 #' @param output_files_dir path to the folder to store the output files renadd03.ped renf90.dat renf90.fields renf90.inb renf90.par renf90.tables run_renum.log
 #' @param verbose logical if TRUE prints log information
 #'
-#' @return No return value, called for side effects: runs renumf90, producing the renumbered renf90.* files, the renumbered pedigree (renadd0X.ped) and the genotype cross-reference (_XrefID) file.
+#' @return (invisibly) a named character vector of the files in \code{output_files_dir} from this
+#'   run: the renumbered renf90.* files, the renumbered pedigree (renadd0X.ped), run_renum.log, and
+#'   the SNP, _XrefID and map files linked there (names are file names, values full paths).
+#'   Called for these side effects.
 #' @examples
 #' \dontrun{
 #' run_renum(path_2_execs = "/path/to/bf90_execs/",
@@ -135,10 +138,12 @@ run_renum <- function(path_2_execs = ".",
   }
   
   # link the SNP file and its _XrefID into the output folder (copied where links are not allowed, RR-6)
+  linked <- character(0)
   if(snpfile != "not defined" && !file.exists(file.path(output_files_dir, basename(snpfile)))){
     snp_files <- c(snpfile, paste0(snpfile, "_XrefID"))
     snp_files <- snp_files[file.exists(snp_files)]
     .link_or_copy(snp_files, file.path(output_files_dir, basename(snp_files)))
+    linked <- basename(snp_files)
   }
   
   # copy map file (OPTION map_file), if referenced in the parameter file and present
@@ -146,12 +151,15 @@ run_renum <- function(path_2_execs = ".",
   if(length(map_idx) != 0){
     map_name <- basename(trimws(sub(".*map_file", "", parfile[map_idx[1]])))
     map_src  <- file.path(input_files_dir, map_name)
-    if(file.exists(map_src) && !file.exists(file.path(output_files_dir, map_name)))
+    if(file.exists(map_src) && !file.exists(file.path(output_files_dir, map_name))){
       .link_or_copy(map_src, file.path(output_files_dir, map_name))
+      linked <- c(linked, map_name)
+    }
   }
 
   # Return to past working directory
   setwd(cur_dir)
+  invisible(.out_paths(output_files_dir, c(files_res, linked)))
 }
 
 

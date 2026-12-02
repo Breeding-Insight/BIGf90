@@ -156,8 +156,7 @@ run_gwas <- function(path_2_execs,
   for(i in seq_len(iterations)){
     say(sprintf("run_gwas [iter %d/%d]: blupf90+ + postGSf90 ...", i, iterations))
     pv <- snp_pvalue && i == 1
-    if(verbose) run_blup(path_2_execs, par_file = if(pv) "blup_pvalue.par" else "blup.par")
-    else invisible(utils::capture.output(run_blup(path_2_execs, par_file = if(pv) "blup_pvalue.par" else "blup.par")))
+    run_blup(path_2_execs, par_file = if(pv) "blup_pvalue.par" else "blup.par", verbose = verbose)
     run_postgs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
                par_file = if(pv) "postgs_pvalue.par" else "postgs.par", verbose = FALSE)
     if(!file.exists("snp_sol")) stop("postGSf90 did not produce 'snp_sol' at iteration ", i,

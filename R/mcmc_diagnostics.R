@@ -7,7 +7,7 @@
 #' with a 95% HPD interval.
 #'
 #' It builds a \code{coda} mcmc object from the sampled (co)variance components
-#' (and, when the genetic effect is identified via random_effect, the derived
+#' (and, when the genetic effect is identified via animal_effect, the derived
 #' heritability, computed as in \code{\link{calc_h2}}: one per trait, with covariances
 #' between traits left out of the phenotypic variance). Parameters are named from the
 #' descriptors in \code{gibbs_samples}: \code{var_eff<k>}, \code{cov_<k>_<l>} and
@@ -26,13 +26,14 @@
 #' postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
 #' set \code{source = "postgibbs"} to read \code{postgibbs_samples} instead. A
 #' multi-page PDF (trace/density, autocorrelation, Geweke and normal-QQ) is written
-#' to \code{output_dir}; the normal-QQ plots are also rendered to the active device
+#' to \code{output_files_dir}; the normal-QQ plots are also rendered to the active device
 #' (RStudio Plots pane when running interactively).
 #'
 #' @param input_files_dir directory holding the sample file. Defaults to ".".
-#' @param random_effect the effect number of the additive (animal) genetic effect,
-#'   used to label the genetic variance and derive heritability. NULL skips the
-#'   labelling / heritability (diagnostics still run on the raw components).
+#' @param animal_effect the effect number of the additive (animal) genetic effect (the number
+#'   under RANDOM_GROUP in renf90.par), used to label the genetic variance and derive
+#'   heritability. NULL skips the labelling / heritability (diagnostics still run on the raw
+#'   components). Called \code{random_effect} before 1.0.2.
 #' @param source which sample file to read: "gibbs" (default, gibbsf90+
 #'   \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).
 #' @param genetic_col for \code{source = "postgibbs"} only, and only when gibbs_samples is not
@@ -41,14 +42,16 @@
 #' @param cov_weight weight of the covariances between different random effects of a trait
 #'   in the phenotypic variance used for heritability; default 1 (Willham 1972). See
 #'   \code{\link{calc_h2}}, which uses the same calculation.
-#' @param output_dir directory for the PDF and text outputs. NULL uses
-#'   \code{input_files_dir}.
+#' @param output_files_dir directory for the PDF and text outputs. NULL uses
+#'   \code{input_files_dir}. Called \code{output_dir} before 1.0.2.
 #' @param separate_plots logical (default FALSE); if TRUE, also write each diagnostic set
 #'   (trace/density, autocorrelation, Geweke, normal-QQ) to its own file, in addition to the
 #'   combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
 #' @param plot_format file type for the per-set files when \code{separate_plots = TRUE}:
 #'   "pdf" (default, vector) or "png" (300 dpi). The combined PDF is always a PDF.
 #' @param verbose logical; if TRUE prints the verdict, suggested settings and paths.
+#' @param random_effect,output_dir deprecated names of \code{animal_effect} and
+#'   \code{output_files_dir}; still accepted with a warning, and removed in BIGf90 2.0.
 #'
 #' @return (invisibly) a list with: \code{table} (the per-parameter data frame:
 #'   mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
@@ -65,26 +68,38 @@
 #' @examples
 #' \dontrun{
 #' # after run_gibbs(...) [and optionally run_postgibbs(...)]:
-#' d <- mcmc_diagnostics(input_files_dir = "renumbered", random_effect = 3)
+#' d <- mcmc_diagnostics(input_files_dir = "renumbered", animal_effect = 3)
 #' d$converged; d$table; d$suggested        # verdict, table, re-run recipe
 #' }
 #'
 #' @export
 mcmc_diagnostics <- function(input_files_dir = ".",
-                             random_effect = NULL,
+                             animal_effect = NULL,
                              source = c("gibbs", "postgibbs"),
                              genetic_col = 1,
                              cov_weight = 1,
-                             output_dir = NULL,
+                             output_files_dir = NULL,
                              separate_plots = FALSE,
                              plot_format = c("pdf", "png"),
-                             verbose = TRUE) {
+                             verbose = TRUE,
+                             random_effect = NULL,
+                             output_dir = NULL) {
+
+  # 1.0 names (PK-5)
+  if (!is.null(random_effect)) {
+    if (!is.null(animal_effect)) stop("Give 'animal_effect' only; 'random_effect' is its deprecated name.")
+    animal_effect <- .deprecated_arg(random_effect, "random_effect", fun = "mcmc_diagnostics")
+  }
+  if (!is.null(output_dir)) {
+    if (!is.null(output_files_dir)) stop("Give 'output_files_dir' only; 'output_dir' is its deprecated name.")
+    output_files_dir <- .deprecated_arg(output_dir, "output_dir", "output_files_dir", fun = "mcmc_diagnostics")
+  }
 
   if (!requireNamespace("coda", quietly = TRUE))
     stop("Package 'coda' is required for mcmc_diagnostics(). Install it with install.packages(\"coda\").")
   source      <- match.arg(source)
   plot_format <- match.arg(plot_format)
-  if (is.null(output_dir)) output_dir <- input_files_dir
+  if (is.null(output_files_dir)) output_files_dir <- input_files_dir
   ess_min <- 100
   
   ## ---- read samples --------------------------------------------------------
@@ -106,11 +121,11 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   ## ---- derived heritability + drop constant columns ------------------------
   # Same calculation as calc_h2() (MD-3): sigma2_p = variances of every random effect and the residual of
   # the trait + cov_weight x covariances between different random effects of the trait; one h2 per trait.
-  if (!is.null(random_effect)) {
+  if (!is.null(animal_effect)) {
     if (!is.null(desc)) {
-      h  <- .h2_from_vc(V, desc, random_effect, cov_weight)
+      h  <- .h2_from_vc(V, desc, animal_effect, cov_weight)
       nt <- ncol(h$h2)
-      gi <- which(desc$eff1 == random_effect & desc$eff2 == random_effect & desc$trt1 == desc$trt2)
+      gi <- which(desc$eff1 == animal_effect & desc$eff2 == animal_effect & desc$trt1 == desc$trt2)
       gi <- gi[!duplicated(desc$trt1[gi])]
       colnames(V)[gi] <- if (nt == 1) "genetic_var" else paste0("genetic_var_t", desc$trt1[gi])
       hc <- h$h2; colnames(hc) <- if (nt == 1) "heritability" else sub("^trait", "heritability_t", colnames(hc))
@@ -208,7 +223,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
             ". See $table and $suggested.", call. = FALSE)
   
   ## ---- text summary --------------------------------------------------------
-  sp  <- file.path(output_dir, "mcmc_diagnostics.txt")
+  sp  <- file.path(output_files_dir, "mcmc_diagnostics.txt")
   con <- file(sp, "w")
   writeLines(c("BIGf90 MCMC diagnostics",
                sprintf("samples: %d | thin: %d | overall: %s",
@@ -286,7 +301,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   sets <- list(trace = plt_trace, autocorr = plt_autocorr, geweke = plt_geweke, qq = plt_qq)
 
   ## combined multi-page PDF (all sets)
-  pp <- file.path(output_dir, "mcmc_diagnostics.pdf")
+  pp <- file.path(output_files_dir, "mcmc_diagnostics.pdf")
   grDevices::pdf(pp, width = 8, height = 6)
   for (f in sets) f()
   grDevices::dev.off()
@@ -295,7 +310,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   plot_files <- character(0)
   if (separate_plots) {
     for (s in names(sets)) {
-      f <- file.path(output_dir, sprintf("mcmc_%s.%s", s, plot_format))
+      f <- file.path(output_files_dir, sprintf("mcmc_%s.%s", s, plot_format))
       if (plot_format == "png") grDevices::png(f, width = 8, height = 6, units = "in", res = 300)
       else                      grDevices::pdf(f, width = 8, height = 6)
       sets[[s]]()

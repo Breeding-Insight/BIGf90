@@ -21,7 +21,10 @@ run_renum(
 \item{verbose}{logical if TRUE prints log information}
 }
 \value{
-No return value, called for side effects: runs renumf90, producing the renumbered renf90.* files, the renumbered pedigree (renadd0X.ped) and the genotype cross-reference (_XrefID) file.
+(invisibly) a named character vector of the files in \code{output_files_dir} from this
+run: the renumbered renf90.* files, the renumbered pedigree (renadd0X.ped), run_renum.log, and
+the SNP, _XrefID and map files linked there (names are file names, values full paths).
+Called for these side effects.
 }
 \description{
 This function runs renumf90.

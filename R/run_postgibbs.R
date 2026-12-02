@@ -13,7 +13,9 @@
 #' @param postgibbs_keep the interval to save samples (thinning). Entering a 1 means all samples are kept.#'
 #' @param verbose logical if TRUE prints log information in the console
 #'
-#' @return No return value, called for side effects: runs postgibbsf90, producing the posterior mean/SD and convergence-diagnostic files and the run_postgibbs.log log file.
+#' @return (invisibly) a named character vector of the files postgibbsf90 wrote in this run
+#'   (postmean, postsd, postgibbs_samples, ... and run_postgibbs.log); names are file names, values
+#'   full paths.
 #'
 #' @examples
 #' \dontrun{
@@ -55,6 +57,7 @@ run_postgibbs <- function(path_2_execs,
   if (!file.exists(postgibbs_exec)) {
     stop("Executable not found at: ", postgibbs_exec)
   }
+  postgibbs_exec <- normalizePath(postgibbs_exec)          # a relative path would break after setwd()
   if (!file.exists(file.path(input_files_dir, "renf90.par"))) {
     stop("Parameter file not found: renf90.par")
   }
@@ -71,11 +74,10 @@ run_postgibbs <- function(path_2_execs,
                                        "gibbs_samples directly and do not need postgibbsf90."))
 
   # Move result files to output directory if different from input: only postgibbsf90 outputs of this run
-  if(output_files_dir != input_files_dir){
-    files_res <- c(base::list.files(pattern = "^post"), "run_postgibbs.log")
-    files_res <- files_res[.is_fresh(files_res, post_start)]
+  files_res <- c(base::list.files(pattern = "^post"), "run_postgibbs.log")
+  files_res <- files_res[.is_fresh(files_res, post_start)]
+  if(output_files_dir != input_files_dir)
     .move_file(files_res, file.path(output_files_dir, files_res))
-  }
 
   # Capture and print the log file content
   if(verbose){
@@ -87,4 +89,5 @@ run_postgibbs <- function(path_2_execs,
     }
   }
   setwd(cur_dir)
+  invisible(.out_paths(output_files_dir, files_res))
 }

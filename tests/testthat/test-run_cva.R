@@ -41,7 +41,7 @@ run_fake_cva <- function(input, n_traits, runs = 2, folds = 5) {
   Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
   on.exit(Sys.setenv(FAKE_BF90_TRUTH = withr_env), add = TRUE)
   utils::capture.output(suppressWarnings(run_cva(
-    missing_value_code = -999, random_effect_col = 2, h2 = rep(0.4, n_traits),
+    missing_value_code = -999, animal_effect = 2, h2 = rep(0.4, n_traits),
     num_runs = runs, num_folds = folds, multivariate = n_traits, path_2_execs = execs,
     input_files_dir = input, output_files_dir = out, output_table_name = "cv.txt",
     seed = 101919, verbose = FALSE)))
@@ -98,7 +98,7 @@ test_that("a yhat_residual that does not line up with the data stops the analysi
   out <- tempfile("out"); dir.create(out)
   Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
   expect_error(utils::capture.output(suppressWarnings(run_cva(
-    missing_value_code = -999, random_effect_col = 2, h2 = 0.4, num_runs = 1, num_folds = 3,
+    missing_value_code = -999, animal_effect = 2, h2 = 0.4, num_runs = 1, num_folds = 3,
     path_2_execs = execs, input_files_dir = input, output_files_dir = out,
     output_table_name = "cv.txt", verbose = FALSE))), "does not line up")
 })
@@ -145,7 +145,7 @@ test_that("mask_traits = \"target\" masks only the validated trait, with a warni
   out <- tempfile("out"); dir.create(out)
   Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
   expect_warning(utils::capture.output(run_cva(
-    missing_value_code = -999, random_effect_col = 2, h2 = c(0.5, 0.5), multivariate = 2, mask_traits = "target",
+    missing_value_code = -999, animal_effect = 2, h2 = c(0.5, 0.5), multivariate = 2, mask_traits = "target",
     num_runs = 1, num_folds = 3, path_2_execs = execs, input_files_dir = input, output_files_dir = out,
     output_table_name = "cv.txt", verbose = FALSE)), "other traits stay observed")
   d <- utils::read.table(file.path(out, "trait1/run1/fold1/renf90_run1_fold1.dat"))
@@ -160,7 +160,7 @@ test_that("y* keeps every random effect, and a mismatched h2 is flagged (CV-8)",
   out <- tempfile("out"); dir.create(out)
   Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
   expect_warning(utils::capture.output(run_cva(
-    missing_value_code = -999, random_effect_col = 2, h2 = 0.5, num_runs = 1, num_folds = 3,
+    missing_value_code = -999, animal_effect = 2, h2 = 0.5, num_runs = 1, num_folds = 3,
     path_2_execs = execs, input_files_dir = input, output_files_dir = out,
     output_table_name = "cv.txt", verbose = FALSE)), "imply h2 = 0.333")
   expect_true("OPTION include_effects 2 3" %in% readLines(file.path(input, "renf90_predict.par")))
@@ -199,4 +199,29 @@ test_that("dispersion (b1) and mean bias are reported, computed from y* and the 
   per_run <- function(metric) as.numeric(sub(".* ", "", grep(paste0("^", metric, " Run 1 "), res, value = TRUE)))
   expect_equal(per_run("dispersion \\(b1\\)"), round(unname(coef(lm(ys ~ V4, m))[2]), 3))
   expect_equal(per_run("mean bias"), round(mean(m$ys - m$V4), 3))
+})
+
+test_that("run_cva returns its results and accepts the 1.0 name random_effect_col with a warning (PK-5)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  fake_cv_inputs(input, n_animals = 60, n_traits = 1, seed = 3)
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+  old_truth <- Sys.getenv("FAKE_BF90_TRUTH")
+  Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  on.exit(Sys.setenv(FAKE_BF90_TRUTH = old_truth), add = TRUE)
+  cva <- function(...) {
+    out <- tempfile("out"); dir.create(out); res <- NULL
+    utils::capture.output(res <- run_cva(missing_value_code = -999, h2 = 0.4, num_runs = 1, num_folds = 3,
+                                         path_2_execs = execs, input_files_dir = input, output_files_dir = out,
+                                         output_table_name = "cv.txt", seed = 7, verbose = FALSE, ...))
+    res
+  }
+  new <- suppressWarnings(cva(animal_effect = 2))
+  expect_named(new, c("summary", "runs", "file"))
+  expect_identical(as.character(new$summary$Metric), c("predictive ability", "dispersion (b1)", "mean bias", "accuracy"))
+  expect_true(file.exists(new$file))
+  expect_true(any(grepl("animal_effect = 2", readLines(new$file))))
+  expect_warning(old <- cva(random_effect_col = 2), "'random_effect_col' is deprecated")
+  expect_equal(old$summary, new$summary)
+  expect_error(cva(animal_effect = 2, random_effect_col = 2), "only")
 })

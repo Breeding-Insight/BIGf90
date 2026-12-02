@@ -4,7 +4,13 @@
 \alias{run_predict}
 \title{Run predictf90}
 \usage{
-run_predict(path_2_execs, include_effects = "random")
+run_predict(
+  path_2_execs,
+  include_effects = "random",
+  input_files_dir = ".",
+  output_files_dir = input_files_dir,
+  verbose = TRUE
+)
 }
 \arguments{
 \item{path_2_execs}{path to a folder that holds the predictf90 executable. This field should be in quotes "".}
@@ -15,17 +21,25 @@ so y* is the phenotype corrected for the fixed effects only, as used by
 \code{\link{run_cva}}. A vector of effect numbers keeps exactly those effects. NULL adds
 nothing and runs predictf90 on renf90.par as it is. When renf90.par already has an
 \code{OPTION include_effects} line and this argument is not given, that line is used.}
+
+\item{input_files_dir}{folder with renf90.par, renf90.dat and the solutions, where predictf90
+runs. Defaults to the current folder.}
+
+\item{output_files_dir}{folder for yhat_residual and the log. Defaults to \code{input_files_dir}.}
+
+\item{verbose}{logical; if TRUE (default) prints the log.}
 }
 \value{
-(invisibly) the effect numbers kept in y* (NULL when \code{include_effects = NULL}).
-Called for its side effects: the yhat_residual file (adjusted phenotypes and residuals)
-and the run_predict.log log file.
+(invisibly) a named character vector of the output files written in this run
+(yhat_residual, run_predict.log and renf90_predict.par; names are file names, values full
+paths), as returned by the other wrappers. Its attribute \code{"include_effects"} holds the
+effect numbers kept in y* (NULL when \code{include_effects = NULL}).
 }
 \description{
 This function runs predictf90.
 }
 \details{
-This function runs predictf90 in the current folder, on renf90.par and the solutions of
+This function runs predictf90 in \code{input_files_dir} (the current folder by default), on renf90.par and the solutions of
 \code{\link{run_blup}}, to calculate adjusted phenotypes. Run \code{\link{run_renum}} and
 \code{\link{run_blup}} first. predictf90 writes \code{yhat_residual}: one line per record
 with the animal ID, the adjusted phenotype y* per trait, the predicted value and the

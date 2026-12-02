@@ -6,7 +6,7 @@
 \usage{
 run_cva(
   missing_value_code = NULL,
-  random_effect_col = NULL,
+  animal_effect = NULL,
   h2 = NULL,
   num_runs = NULL,
   num_folds = NULL,
@@ -19,13 +19,15 @@ run_cva(
   output_table_name = NULL,
   genotyped_only = FALSE,
   seed = 101919,
-  verbose = TRUE
+  verbose = TRUE,
+  random_effect_col = NULL
 )
 }
 \arguments{
 \item{missing_value_code}{code used in the .par file after OPTION MISSING to indicate missing phenotype, if this option is no use, this value must be 0.}
 
-\item{random_effect_col}{Column where random effect is located, found under RANDOM_GROUP in the renf90.par file.}
+\item{animal_effect}{the effect number of the animal effect: the number under RANDOM_GROUP in renf90.par,
+not a data-file column. Called \code{random_effect_col} before 1.0.2.}
 
 \item{h2}{estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
 \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.}
@@ -57,9 +59,16 @@ holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is i
 \item{seed}{set seed for the stochastic process}
 
 \item{verbose}{logical defining if information will be printed on the console}
+
+\item{random_effect_col}{deprecated name of \code{animal_effect}; still accepted with a warning, and
+removed in BIGf90 2.0.}
 }
 \value{
-a tab-separated file that includes predictive ability, dispersion (b1), mean bias and accuracy of ebvs (per trait when multivariate > 1). Versions before 1.0.2 labelled the dispersion slope "bias".
+(invisibly) a list with \code{summary} (averages over runs) and \code{runs} (one row per run),
+data frames of predictive ability, dispersion (b1), mean bias and accuracy of the ebvs (per trait when
+multivariate > 1), and \code{file}, the path of the results file. The same tables are written to
+\code{output_table_name} in \code{output_files_dir} (space-separated, with the parameters used). Versions
+before 1.0.2 labelled the dispersion slope "bias" and returned nothing.
 }
 \description{
 This function runs a K-fold cross-validation analysis (CVA) using blupf90 modules.
@@ -86,7 +95,7 @@ inform its EBV, and with correlated residuals the y*-based accuracy is overstate
 \dontrun{
 run_cva(path_2_execs = "/path/to/bf90_execs/",
         missing_value_code = -999,
-        random_effect_col = 3,
+        animal_effect = 3,
         h2 = 0.5,
         num_runs = 5,
         num_folds = 10,

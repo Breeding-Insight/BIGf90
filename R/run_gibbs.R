@@ -19,7 +19,9 @@
 #' @param gibbs_keep the interval to save samples (thinning). Entering a 1 means all samples are kept.
 #' @param verbose logical if TRUE prints log information
 #'
-#' @return No return value, called for side effects: runs gibbsf90+, producing the MCMC posterior-sample files (e.g. last_solutions, gibbs_samples, fort.99, and final_solutions when OPTION solution/fixed_var is used) and the run_gibbs.log log file.
+#' @return (invisibly) a named character vector of the files gibbsf90+ wrote in this run (e.g.
+#'   gibbs_samples, last_solutions, fort.99, and final_solutions when OPTION solution/fixed_var is
+#'   used, plus run_gibbs.log); names are file names, values full paths.
 #'
 #' @examples
 #' \dontrun{
@@ -79,12 +81,11 @@ run_gibbs <- function(path_2_execs,
   setwd(input_files_dir)
   gibbs_start <- .run_bf90(gibbs_exec, stdin_lines = answers, logfile = "run_gibbs.log",
                            expect = "gibbs_samples")
-  if(output_files_dir != input_files_dir){
-    # final_solutions is written by gibbsf90+ with OPTION solution/fixed_var; the rest are the usual sample files
-    files_res <- c("last_solutions", "binary_final_solutions", "final_solutions", "fort.99", "gibbs_samples", "run_gibbs.log")
-    files_res <- files_res[.is_fresh(files_res, gibbs_start)]                 # only files from this run
+  # final_solutions is written by gibbsf90+ with OPTION solution/fixed_var; the rest are the usual sample files
+  files_res <- c("last_solutions", "binary_final_solutions", "final_solutions", "fort.99", "gibbs_samples", "run_gibbs.log")
+  files_res <- files_res[.is_fresh(files_res, gibbs_start)]                   # only files from this run
+  if(output_files_dir != input_files_dir)
     .move_file(files_res, file.path(output_files_dir, files_res))
-  }
 
   # Capture and print the log file content
   if(verbose){
@@ -96,4 +97,5 @@ run_gibbs <- function(path_2_execs,
     }
   }
   setwd(cur_dir)
+  invisible(.out_paths(output_files_dir, files_res))
 }

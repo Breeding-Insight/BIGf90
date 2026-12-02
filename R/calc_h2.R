@@ -19,8 +19,9 @@
 #' covariances. Both sources (postmean and samples) use the same calculation, and so does
 #' \code{\link{mcmc_diagnostics}}. Multiple-trait models give one heritability per trait.
 #'
-#' @param random_effect the effect number of the additive (animal) genetic effect (the
-#'   same number used for random_effect_col elsewhere).
+#' @param animal_effect the effect number of the additive (animal) genetic effect: the number
+#'   under RANDOM_GROUP in renf90.par, as in \code{\link{run_cva}} and \code{\link{clean_ebvs}}.
+#'   Called \code{random_effect} before 1.0.2.
 #' @param input_files_dir directory holding the postmean / gibbs_samples file. Defaults to ".".
 #' @param from_postmean logical (default TRUE); if TRUE read postgibbsf90's posterior
 #'   means (postmean), if FALSE read the gibbsf90+ samples (gibbs_samples) directly.
@@ -31,6 +32,8 @@
 #'   dam are related by 1/2 and the covariance enters twice). Set it to 2 if the correlated
 #'   effects of a record belong to the same animal, or to 0 to leave covariances out.
 #' @param verbose logical; if TRUE prints the variance components and h2.
+#' @param random_effect deprecated name of \code{animal_effect}; still accepted with a warning, and
+#'   removed in BIGf90 2.0.
 #'
 #' @return (invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2),
 #'   \code{h2_median}, \code{h2_hpd_low} and \code{h2_hpd_high} (95% highest posterior
@@ -43,22 +46,31 @@
 #' @examples
 #' \dontrun{
 #' # after run_gibbs(...) and run_postgibbs(...):
-#' h <- calc_h2(random_effect = 3, input_files_dir = "renumbered")           # from postmean
-#' h <- calc_h2(random_effect = 3, input_files_dir = "renumbered",
+#' h <- calc_h2(animal_effect = 3, input_files_dir = "renumbered")           # from postmean
+#' h <- calc_h2(animal_effect = 3, input_files_dir = "renumbered",
 #'              from_postmean = FALSE)                                        # from the samples
 #' }
 #'
 #' @export
-calc_h2 <- function(random_effect,
+calc_h2 <- function(animal_effect,
                     input_files_dir = ".",
                     from_postmean = TRUE,
                     postmean_file = "postmean",
                     samples_file = "gibbs_samples",
                     cov_weight = 1,
-                    verbose = TRUE) {
+                    verbose = TRUE,
+                    random_effect = NULL) {
 
-  if(missing(random_effect))
-    stop("Provide the effect number of the animal (genetic) effect in 'random_effect'.")
+  if(!is.null(random_effect)){                               # 1.0 name (PK-5)
+    if(!missing(animal_effect)){
+      # calc_h2(random_effect = 3, "dir"): the folder lands in animal_effect
+      if(missing(input_files_dir) && is.character(animal_effect)) input_files_dir <- animal_effect
+      else stop("Give 'animal_effect' only; 'random_effect' is its deprecated name.")
+    }
+    animal_effect <- .deprecated_arg(random_effect, "random_effect", fun = "calc_h2")
+  }
+  if(missing(animal_effect))
+    stop("Provide the effect number of the animal (genetic) effect in 'animal_effect'.")
   one <- function(x) if(length(x) == 1) unname(x) else x      # single trait: plain numbers, as before
 
   if(from_postmean){
@@ -68,7 +80,7 @@ calc_h2 <- function(random_effect,
       stop("Posterior-mean file not found: ", f,
            " (run run_postgibbs() first, or set from_postmean = FALSE to read the Gibbs samples).")
     vc <- .read_postmean_vc(f)
-    h  <- .h2_from_vc(vc$values, vc$desc, random_effect, cov_weight)
+    h  <- .h2_from_vc(vc$values, vc$desc, animal_effect, cov_weight)
     na <- one(h$h2[1, ] * NA_real_)
     out <- list(h2 = one(h$h2[1, ]), h2_sd = na, h2_median = na, h2_hpd_low = na, h2_hpd_high = na,
                 sigma_a = one(h$sigma_a[1, ]), sigma_e = one(h$sigma_e[1, ]),
@@ -80,7 +92,7 @@ calc_h2 <- function(random_effect,
     if(!file.exists(f)) stop("Gibbs sample file not found: ", f, " (run run_gibbs() first).")
     g <- .read_gibbs_matrix(f)
     if(nrow(g$values) == 0) stop("Could not parse the variance-component samples from ", f, ".")
-    h   <- .h2_from_vc(g$values, g$desc, random_effect, cov_weight)
+    h   <- .h2_from_vc(g$values, g$desc, animal_effect, cov_weight)
     hpd <- apply(h$h2, 2, .hpd)
     out <- list(h2 = one(colMeans(h$h2)), h2_sd = one(apply(h$h2, 2, stats::sd)),
                 h2_median = one(apply(h$h2, 2, stats::median)),
@@ -95,7 +107,7 @@ calc_h2 <- function(random_effect,
     nt <- length(out$h2)
     for(t in seq_len(nt)) {
       if(nt > 1) cat(sprintf("Trait %d:\n", t))
-      cat(sprintf("  sigma_a (effect %s) = %g\n", random_effect, out$sigma_a[t]))
+      cat(sprintf("  sigma_a (effect %s) = %g\n", animal_effect, out$sigma_a[t]))
       cat(sprintf("  sigma_e             = %g\n", out$sigma_e[t]))
       cat(sprintf("  sigma_p             = %g\n", out$sigma_p[t]))
       if(is.na(out$h2_sd[t])) cat(sprintf("h2 = %g\n", out$h2[t]))

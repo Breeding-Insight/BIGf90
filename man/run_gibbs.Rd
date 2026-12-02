@@ -30,7 +30,9 @@ run_gibbs(
 \item{verbose}{logical if TRUE prints log information}
 }
 \value{
-No return value, called for side effects: runs gibbsf90+, producing the MCMC posterior-sample files (e.g. last_solutions, gibbs_samples, fort.99, and final_solutions when OPTION solution/fixed_var is used) and the run_gibbs.log log file.
+(invisibly) a named character vector of the files gibbsf90+ wrote in this run (e.g.
+gibbs_samples, last_solutions, fort.99, and final_solutions when OPTION solution/fixed_var is
+used, plus run_gibbs.log); names are file names, values full paths.
 }
 \description{
 This function runs gibbsf90+.

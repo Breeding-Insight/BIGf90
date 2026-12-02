@@ -5,18 +5,20 @@
 \title{Estimate heritability from Gibbs variance components}
 \usage{
 calc_h2(
-  random_effect,
+  animal_effect,
   input_files_dir = ".",
   from_postmean = TRUE,
   postmean_file = "postmean",
   samples_file = "gibbs_samples",
   cov_weight = 1,
-  verbose = TRUE
+  verbose = TRUE,
+  random_effect = NULL
 )
 }
 \arguments{
-\item{random_effect}{the effect number of the additive (animal) genetic effect (the
-same number used for random_effect_col elsewhere).}
+\item{animal_effect}{the effect number of the additive (animal) genetic effect: the number
+under RANDOM_GROUP in renf90.par, as in \code{\link{run_cva}} and \code{\link{clean_ebvs}}.
+Called \code{random_effect} before 1.0.2.}
 
 \item{input_files_dir}{directory holding the postmean / gibbs_samples file. Defaults to ".".}
 
@@ -33,6 +35,9 @@ dam are related by 1/2 and the covariance enters twice). Set it to 2 if the corr
 effects of a record belong to the same animal, or to 0 to leave covariances out.}
 
 \item{verbose}{logical; if TRUE prints the variance components and h2.}
+
+\item{random_effect}{deprecated name of \code{animal_effect}; still accepted with a warning, and
+removed in BIGf90 2.0.}
 }
 \value{
 (invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2),
@@ -66,8 +71,8 @@ covariances. Both sources (postmean and samples) use the same calculation, and s
 \examples{
 \dontrun{
 # after run_gibbs(...) and run_postgibbs(...):
-h <- calc_h2(random_effect = 3, input_files_dir = "renumbered")           # from postmean
-h <- calc_h2(random_effect = 3, input_files_dir = "renumbered",
+h <- calc_h2(animal_effect = 3, input_files_dir = "renumbered")           # from postmean
+h <- calc_h2(animal_effect = 3, input_files_dir = "renumbered",
              from_postmean = FALSE)                                        # from the samples
 }
 

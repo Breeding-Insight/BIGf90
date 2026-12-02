@@ -20,9 +20,10 @@
 #' solutions were computed with in a BLUP run with fixed variances; if the variances were estimated in the
 #' same run (e.g. AI-REML in blupf90+), pass the estimate as \code{sigma_a}.
 #'
-#' @param random_effect_col the effect number of the animal effect (the number used under RANDOM_GROUP in
-#'   renf90.par, not a data-file column).
-#' @param solutions_output_name name for the output file.  This field should be in quotes "".
+#' @param animal_effect the effect number of the animal effect (the number used under RANDOM_GROUP in
+#'   renf90.par, not a data-file column). Called \code{random_effect_col} before 1.0.2.
+#' @param solutions_output_name name for the output file, written in \code{output_files_dir} (an absolute
+#'   path is used as is). This field should be in quotes "".
 #' @param multivariate number of traits in the model. Default 1 gives the single-trait output (ID, EBV). A value
 #'   greater than 1 keeps every trait and writes one EBV column per trait (ID, EBV_1, ...); it is also checked
 #'   against the number of traits actually present in the solutions file.
@@ -30,40 +31,68 @@
 #'   in trait order. Defaults to EBV_1, EBV_2, ...
 #' @param sigma_a optional additive variance(s) for reliabilities, one per trait. NULL takes them from
 #'   renf90.par.
+#' @param input_files_dir folder with the solutions file, renf90.par and the renumbered pedigree (and
+#'   renf90.inb). Defaults to the current folder.
+#' @param output_files_dir folder for the output file. Defaults to \code{input_files_dir}.
+#' @param solutions_file name of the solutions file in \code{input_files_dir}. Defaults to "solutions"
+#'   (blupf90+); use "final_solutions" for gibbsf90+ with OPTION solution mean.
+#' @param random_effect_col deprecated name of \code{animal_effect}; still accepted with a warning, and
+#'   removed in BIGf90 2.0.
 #' @return (invisibly) the data frame written: ID and EBV(s), plus SE and REL columns (SE_<trait>, REL_<trait>
-#'   for multi-trait) when the solutions have standard errors. The file is space-separated.
+#'   for multi-trait) when the solutions have standard errors. Its attribute \code{"file"} is the path of the
+#'   space-separated output file.
 #' @references Reliability from prediction error variance: Henderson CR (1975) Biometrics 31:423-447.
 #' @import dplyr
 #' @examples
 #' \dontrun{
 #' clean_ebvs(3, "my_clean_ebvs")                    # single trait -> ID, EBV (+ SE, REL with OPTION sol se)
 #' clean_ebvs(3, "my_clean_ebvs", multivariate = 3)  # 3 traits    -> ID, EBV_1, EBV_2, EBV_3
+#' e <- clean_ebvs(animal_effect = 3, "ebvs.txt", input_files_dir = "renumbered",
+#'                 output_files_dir = "results")
+#' attr(e, "file")
 #' }
 #'
 #' @export
-clean_ebvs <- function(random_effect_col, solutions_output_name, multivariate = 1, trait_names = NULL,
-                       sigma_a = NULL) {
+clean_ebvs <- function(animal_effect, solutions_output_name, multivariate = 1, trait_names = NULL,
+                       sigma_a = NULL, input_files_dir = ".", output_files_dir = input_files_dir,
+                       solutions_file = "solutions", random_effect_col = NULL) {
+
+  if (!is.null(random_effect_col)) {                         # 1.0 name (PK-5)
+    if (!missing(animal_effect)) {
+      # clean_ebvs(random_effect_col = 3, "out.txt"): the file name lands in animal_effect
+      if (missing(solutions_output_name) && is.character(animal_effect)) solutions_output_name <- animal_effect
+      else stop("Give 'animal_effect' only; 'random_effect_col' is its deprecated name.")
+    }
+    animal_effect <- .deprecated_arg(random_effect_col, "random_effect_col", fun = "clean_ebvs")
+  }
+  if (missing(animal_effect)) stop("Provide the effect number of the animal effect in 'animal_effect'.")
+  if (missing(solutions_output_name)) stop("Provide the output file name in 'solutions_output_name'.")
+  input_files_dir  <- .check_dir(input_files_dir, "input_files_dir")
+  output_files_dir <- .check_dir(output_files_dir, "output_files_dir")
+  sol_path <- file.path(input_files_dir, solutions_file)
+  out_path <- if (grepl("^(/|~|[A-Za-z]:|\\\\)", solutions_output_name)) path.expand(solutions_output_name)
+              else file.path(output_files_dir, solutions_output_name)
 
   # Check if necessary files exist
-  if (!file.exists("solutions")) {
-    stop("Solutions file not found: solutions")
+  if (!file.exists(sol_path)) {
+    stop("Solutions file not found: ", sol_path)
   }
 
   # Read in the solutions file positionally (skip the header line): 1 trait, 2 effect, 3 level (renumbered id),
   # 4 solution, 5 standard error when present (OPTION sol se; posterior SD in gibbsf90+'s final_solutions).
   sols <- tryCatch({
-    s <- utils::read.table("solutions", header = FALSE, skip = 1)
+    s <- utils::read.table(sol_path, header = FALSE, skip = 1)
     colnames(s)[1:4] <- c("trait", "effect", "level", "solution")
     if (ncol(s) >= 5) colnames(s)[5] <- "se"
-    s[s$effect == random_effect_col, intersect(c("trait", "level", "solution", "se"), colnames(s)), drop = FALSE]
+    s[s$effect == animal_effect, intersect(c("trait", "level", "solution", "se"), colnames(s)), drop = FALSE]
   }, error = function(e) {
     stop("Error reading solutions file: ", e$message)
   })
-  if (nrow(sols) == 0) stop("No solutions found for effect ", random_effect_col,
-                            ". Check random_effect_col against RANDOM_GROUP in renf90.par.")
+  if (nrow(sols) == 0) stop("No solutions found for effect ", animal_effect, " in ", sol_path,
+                            ". Check animal_effect against RANDOM_GROUP in renf90.par.")
 
   # Renumbered level -> original ID (and inbreeding F) from the renumbered pedigree; renf90.inb as fallback (CE-1)
-  ids <- .renum_id_map(random_effect_col)
+  ids <- .renum_id_map(animal_effect, dir = input_files_dir)
   traits <- base::sort(base::unique(sols$trait))
 
   # Reliability = 1 - SE^2 / ((1 + F) sigma2_a) when the solutions carry standard errors (CE-3)
@@ -71,9 +100,9 @@ clean_ebvs <- function(random_effect_col, solutions_output_name, multivariate = 
   if (has_se) {
     if (is.null(sigma_a)) {
       sigma_a <- tryCatch({
-        vc <- .read_par_vc(readLines("renf90.par"))
+        vc <- .read_par_vc(readLines(file.path(input_files_dir, "renf90.par")))
         vapply(traits, function(t) {
-          i <- which(vc$desc$eff1 == random_effect_col & vc$desc$eff2 == random_effect_col &
+          i <- which(vc$desc$eff1 == animal_effect & vc$desc$eff2 == animal_effect &
                      vc$desc$trt1 == t & vc$desc$trt2 == t)
           if (length(i)) vc$values[1, i[1]] else NA_real_
         }, numeric(1))
@@ -122,11 +151,12 @@ clean_ebvs <- function(random_effect_col, solutions_output_name, multivariate = 
 
   # Write output
   tryCatch({
-    utils::write.table(final_output, solutions_output_name, row.names = FALSE, quote = FALSE)
-    cat("Output written to:", solutions_output_name, "\n")
+    utils::write.table(final_output, out_path, row.names = FALSE, quote = FALSE)
+    cat("Output written to:", out_path, "\n")
   }, error = function(e) {
     stop("Error writing output file: ", e$message)
   })
 
+  attr(final_output, "file") <- normalizePath(out_path)
   invisible(final_output)
 }

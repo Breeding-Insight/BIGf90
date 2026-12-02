@@ -2,7 +2,7 @@
 #'
 #' This function runs predictf90.
 #'
-#' This function runs predictf90 in the current folder, on renf90.par and the solutions of
+#' This function runs predictf90 in \code{input_files_dir} (the current folder by default), on renf90.par and the solutions of
 #' \code{\link{run_blup}}, to calculate adjusted phenotypes. Run \code{\link{run_renum}} and
 #' \code{\link{run_blup}} first. predictf90 writes \code{yhat_residual}: one line per record
 #' with the animal ID, the adjusted phenotype y* per trait, the predicted value and the
@@ -13,6 +13,10 @@
 #' run_predict.log is also produced.
 #'
 #' @param path_2_execs path to a folder that holds the predictf90 executable. This field should be in quotes "".
+#' @param input_files_dir folder with renf90.par, renf90.dat and the solutions, where predictf90
+#'   runs. Defaults to the current folder.
+#' @param output_files_dir folder for yhat_residual and the log. Defaults to \code{input_files_dir}.
+#' @param verbose logical; if TRUE (default) prints the log.
 #' @param include_effects effects kept in y*. "random" (default) keeps every random effect
 #'   listed under a RANDOM_GROUP in renf90.par (animal, permanent environment, maternal, ...),
 #'   so y* is the phenotype corrected for the fixed effects only, as used by
@@ -20,9 +24,10 @@
 #'   nothing and runs predictf90 on renf90.par as it is. When renf90.par already has an
 #'   \code{OPTION include_effects} line and this argument is not given, that line is used.
 #'
-#' @return (invisibly) the effect numbers kept in y* (NULL when \code{include_effects = NULL}).
-#'   Called for its side effects: the yhat_residual file (adjusted phenotypes and residuals)
-#'   and the run_predict.log log file.
+#' @return (invisibly) a named character vector of the output files written in this run
+#'   (yhat_residual, run_predict.log and renf90_predict.par; names are file names, values full
+#'   paths), as returned by the other wrappers. Its attribute \code{"include_effects"} holds the
+#'   effect numbers kept in y* (NULL when \code{include_effects = NULL}).
 #' @references predictf90 readme: https://nce.ads.uga.edu/wiki/doku.php?id=readme.predictf90
 #' @examples
 #' \dontrun{
@@ -31,7 +36,8 @@
 #' }
 #'
 #' @export
-run_predict <- function(path_2_execs, include_effects = "random") {
+run_predict <- function(path_2_execs, include_effects = "random", input_files_dir = ".",
+                        output_files_dir = input_files_dir, verbose = TRUE) {
 
   #Assign .exe or not based on OS
   if (.Platform$OS.type == "unix") {
@@ -41,12 +47,19 @@ run_predict <- function(path_2_execs, include_effects = "random") {
   }
 
   # Check if executable exists
-  if (!file.exists(file.path(path_2_execs, predict))) {
-    stop("Executable not found at: ", file.path(path_2_execs, predict))
+  predict_exec <- file.path(path_2_execs, predict)
+  if (!file.exists(predict_exec)) {
+    stop("Executable not found at: ", predict_exec)
   }
-  if (!file.exists("renf90.par")) {
-    stop("Parameter file not found: renf90.par")
+  predict_exec <- normalizePath(predict_exec)                # still valid after moving into input_files_dir
+  input_files_dir  <- .check_dir(input_files_dir, "input_files_dir")
+  output_files_dir <- .check_dir(output_files_dir, "output_files_dir")
+  if (!file.exists(file.path(input_files_dir, "renf90.par"))) {
+    stop("Parameter file not found: ", file.path(input_files_dir, "renf90.par"))
   }
+  cur_dir <- getwd()
+  on.exit(setwd(cur_dir), add = TRUE)
+  setwd(input_files_dir)
 
   # Effects kept in y* (RP-1): predictf90 only adjusts the phenotype as intended with OPTION include_effects,
   # which renumf90 never writes. It goes into a copy of renf90.par so the renumbered file stays as it is.
@@ -68,15 +81,24 @@ run_predict <- function(path_2_execs, include_effects = "random") {
   }
 
   # Run predictf90; stop if it fails or does not write a new 'yhat_residual' (review finding U-1)
-  .run_bf90(file.path(path_2_execs, predict), args = par_file, logfile = "run_predict.log",
+  .run_bf90(predict_exec, args = par_file, logfile = "run_predict.log",
             expect = "yhat_residual")
+  produced <- c("yhat_residual", "run_predict.log",
+                if (par_file != "renf90.par") par_file)       # the copy this call wrote
+  if (output_files_dir != input_files_dir)
+    .move_file(produced, file.path(output_files_dir, produced))
 
   # Capture and print the log file content
-  if (file.exists("run_predict.log")) {
-    cat("Log file content:\n")
-    cat(readLines("run_predict.log"), sep = "\n")
-  } else {
-    cat("Log file not created.\n")
+  if (verbose) {
+    logp <- file.path(output_files_dir, "run_predict.log")
+    if (file.exists(logp)) {
+      cat("Log file content:\n")
+      cat(readLines(logp), sep = "\n")
+    } else {
+      cat("Log file not created.\n")
+    }
   }
-  invisible(kept)
+  out <- .out_paths(output_files_dir, produced)
+  attr(out, "include_effects") <- kept
+  invisible(out)
 }

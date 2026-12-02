@@ -19,7 +19,10 @@
 #' inform its EBV, and with correlated residuals the y*-based accuracy is overstated.
 #'
 #' @param missing_value_code code used in the .par file after OPTION MISSING to indicate missing phenotype, if this option is no use, this value must be 0.
-#' @param random_effect_col Column where random effect is located, found under RANDOM_GROUP in the renf90.par file.
+#' @param animal_effect the effect number of the animal effect: the number under RANDOM_GROUP in renf90.par,
+#'   not a data-file column. Called \code{random_effect_col} before 1.0.2.
+#' @param random_effect_col deprecated name of \code{animal_effect}; still accepted with a warning, and
+#'   removed in BIGf90 2.0.
 #' @param h2 estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
 #'   \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.
 #' @param num_runs Number of independent cross-validation runs to be performed.
@@ -39,14 +42,18 @@
 #' @param seed set seed for the stochastic process
 #' @param verbose logical defining if information will be printed on the console
 #'
-#' @return a tab-separated file that includes predictive ability, dispersion (b1), mean bias and accuracy of ebvs (per trait when multivariate > 1). Versions before 1.0.2 labelled the dispersion slope "bias".
+#' @return (invisibly) a list with \code{summary} (averages over runs) and \code{runs} (one row per run),
+#'   data frames of predictive ability, dispersion (b1), mean bias and accuracy of the ebvs (per trait when
+#'   multivariate > 1), and \code{file}, the path of the results file. The same tables are written to
+#'   \code{output_table_name} in \code{output_files_dir} (space-separated, with the parameters used). Versions
+#'   before 1.0.2 labelled the dispersion slope "bias" and returned nothing.
 #' @import dplyr
 #' @examples
 #' ## CVA with 5 independent runs dividing the data into 10 folds.
 #' \dontrun{
 #' run_cva(path_2_execs = "/path/to/bf90_execs/",
 #'         missing_value_code = -999,
-#'         random_effect_col = 3,
+#'         animal_effect = 3,
 #'         h2 = 0.5,
 #'         num_runs = 5,
 #'         num_folds = 10,
@@ -57,7 +64,7 @@
 #'
 #' @export
 run_cva <- function(missing_value_code = NULL,
-                    random_effect_col = NULL,
+                    animal_effect = NULL,
                     h2 = NULL,
                     num_runs = NULL,
                     num_folds = NULL,
@@ -70,7 +77,13 @@ run_cva <- function(missing_value_code = NULL,
                     output_table_name = NULL,
                     genotyped_only = FALSE,
                     seed = 101919,
-                    verbose = TRUE) {
+                    verbose = TRUE,
+                    random_effect_col = NULL) {
+
+  if(!is.null(random_effect_col)){                          # 1.0 name (PK-5)
+    if(!is.null(animal_effect)) stop("Give 'animal_effect' only; 'random_effect_col' is its deprecated name.")
+    animal_effect <- .deprecated_arg(random_effect_col, "random_effect_col", fun = "run_cva")
+  }
 
   input_files_dir <- normalizePath(input_files_dir)
 
@@ -84,7 +97,7 @@ run_cva <- function(missing_value_code = NULL,
   }
 
   if(is.null(missing_value_code)) stop("Specify missing_value_code")
-  if(is.null(random_effect_col)) stop("Specify random_effect_col")
+  if(is.null(animal_effect)) stop("Specify animal_effect")
   if(is.null(h2)) stop("Specify h2")
   if(is.null(num_runs)) stop("Specify num_runs")
   if(is.null(num_folds)) stop("Specify num_folds")
@@ -114,18 +127,18 @@ run_cva <- function(missing_value_code = NULL,
 
   # Column of the animal id in renf90.dat (and in the phenotype frame, after dropping renf90.dat's leading
   # blank column), read from EFFECTS: POSITIONS_IN_DATAFILE in renf90.par (CV-3). It used to be computed as
-  # n_traits + random_effect_col, which is wrong when renf90.dat holds weights or other extra columns.
-  id_pos <- .par_effect_column(parfile, random_effect_col)
+  # n_traits + animal_effect, which is wrong when renf90.dat holds weights or other extra columns.
+  id_pos <- .par_effect_column(parfile, animal_effect)
 
   # Random effects of the model (CV-8): every effect number listed under a RANDOM_GROUP. predictf90 keeps
   # them all in y*, so y* is corrected for the fixed effects only and its variance matches h2's denominator.
-  keep_effects <- base::unique(c(random_effect_col, .par_random_effects(parfile)))
+  keep_effects <- base::unique(c(animal_effect, .par_random_effects(parfile)))
 
   # Compare the h2 supplied with the h2 implied by the starting variances in renf90.par, computed as in
   # calc_h2() (one per trait; direct-maternal covariances included as in Willham 1972).
   par_h2 <- tryCatch({
     vc <- .read_par_vc(parfile)
-    .h2_from_vc(vc$values, vc$desc, random_effect_col)$h2[1, ]
+    .h2_from_vc(vc$values, vc$desc, animal_effect)$h2[1, ]
   }, error = function(e) NULL)
   if(!is.null(par_h2) && base::length(par_h2) == n_traits && all(is.finite(par_h2)) &&
      any(abs(par_h2 - h2) > 0.02))
@@ -170,7 +183,7 @@ run_cva <- function(missing_value_code = NULL,
   if(verbose){
     cat("Parameters set:\n",
         "  missing_value_code = ", missing_value_code,"\n",
-        "  random_effect_col = ", random_effect_col,"\n",
+        "  animal_effect = ", animal_effect,"\n",
         "  h2 = ", paste(h2, collapse = " "),"\n",
         "  multivariate (n traits) = ", n_traits,"\n",
         "  mask_traits = ", mask_traits, "\n",
@@ -402,7 +415,7 @@ run_cva <- function(missing_value_code = NULL,
 
         # solutions: 1 trait, 2 effect, 3 level (renumbered id), 4 solution
         ebvs_for_cv <- utils::read.table("solutions", header = FALSE, skip = 1) %>%
-          dplyr::filter(V1 == t & V2 == random_effect_col & V3 %in% masked_ids) %>%
+          dplyr::filter(V1 == t & V2 == animal_effect & V3 %in% masked_ids) %>%
           dplyr::select(3, 4)
 
         ebvs_for_cv_list[[fold]] <- ebvs_for_cv
@@ -476,13 +489,13 @@ run_cva <- function(missing_value_code = NULL,
   verbose_results <- base::do.call(base::rbind, all_runs)
   summary_data    <- base::do.call(base::rbind, all_avgs)
 
-  # Open the output file for writing
+  # Open the output file for writing (in output_files_dir, the working folder here)
   output_file <- file(output_table_name, "w")
 
   # Write the parameters to the file
   writeLines("***** Parameters used for CV Analysis *****", output_file)
   writeLines(paste("  missing_value_code =", missing_value_code), output_file)
-  writeLines(paste("  random_effect_col =", random_effect_col), output_file)
+  writeLines(paste("  animal_effect =", animal_effect), output_file)
   writeLines(paste("  h2 =", paste(h2, collapse = " ")), output_file)
   writeLines(paste("  multivariate (n traits) =", n_traits), output_file)
   writeLines(paste("  mask_traits =", mask_traits), output_file)
@@ -500,6 +513,7 @@ run_cva <- function(missing_value_code = NULL,
 
   # Close the output file
   close(output_file)
+  output_path <- normalizePath(output_table_name)
 
   # Print the results per run if verbose is TRUE
   if (verbose) {
@@ -513,4 +527,5 @@ run_cva <- function(missing_value_code = NULL,
 
   # Set the working directory back to the original path
   setwd(wd_path)
+  invisible(list(summary = summary_data, runs = verbose_results, file = output_path))
 }

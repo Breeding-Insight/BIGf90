@@ -4,26 +4,46 @@
 \alias{run_blup}
 \title{Run blupf90+}
 \usage{
-run_blup(path_2_execs, par_file = "renf90.par")
+run_blup(
+  path_2_execs,
+  par_file = "renf90.par",
+  input_files_dir = ".",
+  output_files_dir = input_files_dir,
+  verbose = TRUE
+)
 }
 \arguments{
-\item{path_2_execs}{path to a folder that holds the renumf90 executable. This field should be in quotes "".}
+\item{path_2_execs}{path to a folder that holds the blupf90+ executable. This field should be in quotes "".}
 
-\item{par_file}{name of the parameter file to run. Defaults to "renf90.par".}
+\item{par_file}{name of the parameter file to run, in \code{input_files_dir}. Defaults to "renf90.par".}
+
+\item{input_files_dir}{folder with the renumbered files (renf90.par, renf90.dat, ...), where
+blupf90+ runs. Defaults to the current folder.}
+
+\item{output_files_dir}{folder for the outputs. Defaults to \code{input_files_dir}.}
+
+\item{verbose}{logical; if TRUE (default) prints the log.}
 }
 \value{
-No return value, called for side effects: runs blupf90+ using the parameter file, producing the solutions file and the run_blup.log log file.
+(invisibly) a named character vector of the output files written in this run (names
+are file names, values full paths), as returned by the other wrappers. The solutions file
+is \code{"solutions"}.
 }
 \description{
 This function runs blupf90+ using a pre-processed parameter file called renf90.par.
 }
 \details{
-This function runs blupf90+ using a parameter file named renf90.par.
-Since this function depends only on the renf90.par parameter file, the only input needed from the user is a path where the blupf90+ executable is located. A log file called run_blup.log is also produced.
+This function runs blupf90+ in \code{input_files_dir} on a parameter file (renf90.par by
+default, as written by \code{\link{run_renum}}). A log file called run_blup.log is also produced.
+The outputs blupf90+ writes in this run (solutions, the log, and with genomic or REML options
+files such as GimA22i, sum2pq or airemlf90.log) are moved to \code{output_files_dir} when it
+differs from \code{input_files_dir}.
 }
 \examples{
 \dontrun{
 run_blup(path_2_execs = "/path/to/bf90_execs/")
+out <- run_blup("/path/to/bf90_execs/", input_files_dir = "renumbered")
+out["solutions"]
 }
 
 }

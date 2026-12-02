@@ -2,7 +2,7 @@
 
 diag_quiet <- function(dir) {
   grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
-  suppressWarnings(suppressMessages(mcmc_diagnostics(input_files_dir = dir, random_effect = 3, verbose = FALSE)))
+  suppressWarnings(suppressMessages(mcmc_diagnostics(input_files_dir = dir, animal_effect = 3, verbose = FALSE)))
 }
 desc4 <- c("1 3 3 1 1", "2 4 4 1 1", "3 5 5 1 1", "4 0 0 1 1")
 

@@ -27,7 +27,9 @@ run_postgibbs(
 \item{verbose}{logical if TRUE prints log information in the console}
 }
 \value{
-No return value, called for side effects: runs postgibbsf90, producing the posterior mean/SD and convergence-diagnostic files and the run_postgibbs.log log file.
+(invisibly) a named character vector of the files postgibbsf90 wrote in this run
+(postmean, postsd, postgibbs_samples, ... and run_postgibbs.log); names are file names, values
+full paths.
 }
 \description{
 This function runs postgibbsf90 using the renf90.par file used to run gibbsf90+
