@@ -1,0 +1,30 @@
+DATAFILE
+pheno.txt
+TRAITS
+3
+FIELDS_PASSED TO OUTPUT
+
+WEIGHT(S)
+
+RESIDUAL_VARIANCE
+0.7
+EFFECT #cg
+2 cross alpha
+EFFECT #animal
+1 cross alpha
+RANDOM
+animal
+FILE
+ped.txt
+FILE_POS
+1 2 3 0 0
+SNP_FILE
+geno.txt
+PED_DEPTH
+0
+INBREEDING
+pedigree
+(CO)VARIANCES
+0.3
+OPTION missing -999
+OPTION map_file geno.mapout

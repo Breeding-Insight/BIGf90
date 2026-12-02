@@ -1,0 +1,27 @@
+***** Parameters used for CV Analysis *****
+  missing_value_code = -999
+  animal_effect = 2
+  h2 = 0.447399936968169
+  multivariate (n traits) = 1
+  mask_traits = all
+  y* keeps effects = 2
+  num_runs = 2
+  num_folds = 5
+
+***** Predictive Ability, Dispersion, Mean Bias and Accuracy Per Run *****
+Metric Run Value
+predictive ability Run 1 0.359
+predictive ability Run 2 0.355
+dispersion (b1) Run 1 1.18
+dispersion (b1) Run 2 1.151
+mean bias Run 1 0.003
+mean bias Run 2 0.003
+accuracy Run 1 0.537
+accuracy Run 2 0.531
+
+***** Predictive Ability, Dispersion, Mean Bias and Accuracy Results (Averages) *****
+Metric Run Value
+predictive ability Average 0.357
+dispersion (b1) Average 1.166
+mean bias Average 0.003
+accuracy Average 0.534
