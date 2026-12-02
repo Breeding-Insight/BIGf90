@@ -67,3 +67,40 @@ test_that("manhattan_plot and qq_plot compute -log10(p) and lambda from snp_sol"
   q <- suppressMessages(qq_plot(d))
   expect_equal(q$lambda, round(stats::median(d$snp_effect^2) / stats::qchisq(0.5, 1), 3), tolerance = 1e-3)
 })
+
+gw_data <- function(n_per = 100, infl = c(1, 1.2, 1.5, 2), seed = 3) {
+  set.seed(seed); k <- length(infl)
+  data.frame(trait = 1, effect = 2, snp = seq_len(n_per * k), chr = rep(seq_len(k), each = n_per),
+             pos = rep(seq_len(n_per) * 1000, k), snp_effect = stats::rnorm(n_per * k) * rep(sqrt(infl), each = n_per),
+             weight = 1, variance_explained = stats::runif(n_per * k), var_a_hat = 1)
+}
+
+test_that("Bonferroni and FDR lines and lambda are genome-wide when only some chromosomes are drawn (MP-1, MP-2)", {
+  d <- gw_data()
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
+  all1 <- suppressMessages(manhattan_plot(d, statistic = "pvalue", threshold = c("bonferroni", "fdr"), alpha = 0.5))
+  one  <- suppressMessages(manhattan_plot(d, statistic = "pvalue", threshold = c("bonferroni", "fdr"), alpha = 0.5,
+                                          chromosomes = 1))
+  expect_equal(unname(attr(one, "thresholds")["Bonferroni"]), -log10(0.5 / nrow(d)))      # m = 400, not 100
+  expect_equal(attr(one, "thresholds"), attr(all1, "thresholds"))
+  lam <- stats::median(d$snp_effect^2) / stats::qchisq(0.5, 1)
+  expect_equal(attr(one, "lambda"), lam)
+  gc1 <- manhattan_plot(d, statistic = "pvalue", gc_correct = TRUE, chromosomes = 1)
+  expect_equal(gc1$y, -log10(stats::pchisq(d$snp_effect[d$chr == 1]^2 / lam, 1, lower.tail = FALSE)))
+})
+
+test_that("qq_plot returns each chromosome's lambda before and after genomic control (QQ-1)", {
+  d <- gw_data()
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
+  cs <- d$snp_effect^2; lam_all <- stats::median(cs) / stats::qchisq(0.5, 1)
+  lam_chr <- as.vector(tapply(cs, d$chr, function(x) stats::median(x) / stats::qchisq(0.5, 1)))
+  q <- qq_plot(d, per_chromosome = TRUE, gc_correct = TRUE)
+  expect_equal(q$lambda_original, unname(lam_chr))
+  expect_equal(q$lambda, unname(lam_chr / lam_all))
+  q0 <- qq_plot(d, per_chromosome = TRUE)
+  expect_equal(q0$lambda, unname(lam_chr)); expect_true(all(is.na(q0$lambda_original)))
+  qa <- qq_plot(d, gc_correct = TRUE)
+  expect_equal(qa$lambda, 1); expect_equal(qa$lambda_original, lam_all)
+  q4 <- qq_plot(d, gc_correct = TRUE, chromosomes = 4)                     # corrected with the genome-wide lambda
+  expect_equal(q4$lambda, unname(lam_chr[4] / lam_all))
+})

@@ -25,8 +25,10 @@
 #'   default) or "pvalue" (\eqn{-\log_{10}(p)}; needs OPTION snp_p_value). Falls back
 #'   to variance when \code{by = "window"}.
 #' @param by "snp" for per-SNP points (default) or "window" for per-window points.
-#' @param chromosomes optional vector of chromosomes to keep (e.g. 1:28 to drop a
-#'   rank-coded / unmapped chromosome). NULL keeps all.
+#' @param chromosomes optional vector of chromosomes to draw (e.g. 1:28 to leave out a
+#'   rank-coded / unmapped chromosome). NULL draws all. It only selects what is drawn: the
+#'   genomic-control lambda and the Bonferroni / FDR lines are computed from every SNP with
+#'   a test statistic, the tests performed genome-wide, before this subset is taken.
 #' @param snp_sol_file name of the per-SNP file when x is a directory. Defaults to "snp_sol".
 #' @param windows_file name of the window file when x is a directory and by = "window".
 #'   Defaults to "windows_variance".
@@ -40,8 +42,8 @@
 #' @param meff effective number of independent tests for threshold = "meff" (e.g. from
 #'   GEC, simpleM, or Li and Ji). NULL disables the meff line.
 #' @param gc_correct logical (default FALSE); if TRUE apply genomic control to the
-#'   p-value plot. The plot annotation will show lambda = 1.000 (corrected) and the
-#'   original lambda in parentheses.
+#'   p-value plot, dividing every chi-square by the genome-wide lambda. The plot annotation
+#'   will show lambda = 1.000 (corrected) and the original lambda in parentheses.
 #' @param highlight optional y value above which points are drawn in \code{highlight_col};
 #'   NULL highlights nothing.
 #' @param highlight_col colour for highlighted points. Defaults to "red".
@@ -54,7 +56,9 @@
 #' @param res resolution in ppi for a .png. Defaults to 300.
 #'
 #' @return (invisibly) the plotted data frame with columns \code{chr}, \code{pos}, the
-#'   plotted statistic \code{y} and the cumulative x coordinate \code{x_cum}.
+#'   plotted statistic \code{y} and the cumulative x coordinate \code{x_cum}, with attributes
+#'   \code{thresholds} (the reference lines drawn, named) and \code{lambda} (the genome-wide
+#'   genomic-control lambda before correction; NA for variance plots).
 #' @references Vallejo RL et al. (2024) Aquaculture 586:740819. Aguilar I et al. (2019)
 #'   Genet Sel Evol 51:28. Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
 #'   Devlin B, Roeder K (1999) Biometrics 55:997-1004.
@@ -103,13 +107,13 @@ manhattan_plot <- function(x = ".",
     else if (is.list(x) && !is.null(x$snp_sol)) x$snp_sol
     else .read_snp_sol(.resolve_path(x, snp_sol_file))
   }
-  if (!is.null(chromosomes)) d <- d[d$chr %in% chromosomes, ]
-  
   ## ---- y axis --------------------------------------------------------------
+  # Lambda and the significance lines use every SNP with a test statistic (the tests performed
+  # genome-wide); 'chromosomes' only selects what is drawn, afterwards (MP-1, MP-2).
   lambda <- NA_real_
   if (pv_mode) {
     chisq  <- .snp_chisq(d)
-    lambda <- .lambda_gc(chisq)
+    lambda <- .lambda_gc(chisq[is.finite(chisq)])
     if (gc_correct) chisq <- chisq / lambda
     d$p    <- stats::pchisq(chisq, df = 1, lower.tail = FALSE)
     d$y    <- -log10(d$p)
@@ -121,7 +125,11 @@ manhattan_plot <- function(x = ".",
     ylab <- "Proportion of genetic variance explained"
   }
   
+  ## ---- reference / significance lines, from all tested SNPs ----------------
+  hlines <- .manhattan_lines(threshold, d[is.finite(d$y), ], pv_mode, alpha, meff)
+  
   ## ---- order genomically and lay out a cumulative x axis ------------------
+  if (!is.null(chromosomes)) d <- d[d$chr %in% chromosomes, ]
   d <- d[is.finite(d$chr) & is.finite(d$pos) & is.finite(d$y), ]
   d <- d[order(d$chr, d$pos), ]
   if (nrow(d) == 0) stop("Nothing to plot: no finite chr / pos / statistic values.")
@@ -142,9 +150,6 @@ manhattan_plot <- function(x = ".",
   
   pt_col <- ifelse(match(d$chr, chrs) %% 2 == 1, colors[1], colors[2])
   if (!is.null(highlight)) pt_col[d$y >= highlight] <- highlight_col
-  
-  ## ---- reference / significance lines -------------------------------------
-  hlines <- .manhattan_lines(threshold, d, pv_mode, alpha, meff)
   
   ## ---- device + draw -------------------------------------------------------
   if (!is.null(save_to)) {
@@ -178,5 +183,8 @@ manhattan_plot <- function(x = ".",
               if (gc_correct) sprintf(" (corrected, original = %.3f)", lambda) else ""),
       side = 3, adj = 1, line = 0.1, cex = 0.7)
   
-  invisible(d[, c("chr", "pos", "y", "x_cum")])
+  out <- d[, c("chr", "pos", "y", "x_cum")]
+  attr(out, "thresholds") <- unlist(hlines)   # the reference lines drawn (genome-wide)
+  attr(out, "lambda")     <- lambda           # genome-wide lambda before correction (NA for variance plots)
+  invisible(out)
 }

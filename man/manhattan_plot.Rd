@@ -37,8 +37,10 @@ to variance when \code{by = "window"}.}
 
 \item{by}{"snp" for per-SNP points (default) or "window" for per-window points.}
 
-\item{chromosomes}{optional vector of chromosomes to keep (e.g. 1:28 to drop a
-rank-coded / unmapped chromosome). NULL keeps all.}
+\item{chromosomes}{optional vector of chromosomes to draw (e.g. 1:28 to leave out a
+rank-coded / unmapped chromosome). NULL draws all. It only selects what is drawn: the
+genomic-control lambda and the Bonferroni / FDR lines are computed from every SNP with
+a test statistic, the tests performed genome-wide, before this subset is taken.}
 
 \item{snp_sol_file}{name of the per-SNP file when x is a directory. Defaults to "snp_sol".}
 
@@ -58,8 +60,8 @@ needs \code{meff}). TRUE is shorthand for "bonferroni".}
 GEC, simpleM, or Li and Ji). NULL disables the meff line.}
 
 \item{gc_correct}{logical (default FALSE); if TRUE apply genomic control to the
-p-value plot. The plot annotation will show lambda = 1.000 (corrected) and the
-original lambda in parentheses.}
+p-value plot, dividing every chi-square by the genome-wide lambda. The plot annotation
+will show lambda = 1.000 (corrected) and the original lambda in parentheses.}
 
 \item{highlight}{optional y value above which points are drawn in \code{highlight_col};
 NULL highlights nothing.}
@@ -81,7 +83,9 @@ NULL highlights nothing.}
 }
 \value{
 (invisibly) the plotted data frame with columns \code{chr}, \code{pos}, the
-plotted statistic \code{y} and the cumulative x coordinate \code{x_cum}.
+plotted statistic \code{y} and the cumulative x coordinate \code{x_cum}, with attributes
+\code{thresholds} (the reference lines drawn, named) and \code{lambda} (the genome-wide
+genomic-control lambda before correction; NA for variance plots).
 }
 \description{
 Draws a Manhattan plot directly from the postGSf90 outputs produced by

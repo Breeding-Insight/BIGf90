@@ -26,14 +26,15 @@ data frame.}
 
 \item{snp_sol_file}{name of the snp_sol file when x is a directory. Defaults to "snp_sol".}
 
-\item{chromosomes}{optional vector of chromosomes to keep (e.g. 1:28 to drop a
-rank-coded / unmapped chromosome). NULL keeps all.}
+\item{chromosomes}{optional vector of chromosomes to draw (e.g. 1:28 to leave out a
+rank-coded / unmapped chromosome). NULL draws all. The genome-wide lambda used for
+genomic control is computed from every SNP before this subset is taken.}
 
 \item{per_chromosome}{logical; if TRUE draw one QQ panel per chromosome. Defaults to FALSE.}
 
 \item{gc_correct}{logical (default FALSE); if TRUE apply genomic control -- divide
-every chi-square by the genome-wide lambda before recomputing p. The plot annotation
-will show lambda = 1.000 (corrected) and the original lambda in parentheses.}
+every chi-square by the genome-wide lambda before recomputing p. Each panel shows its
+lambda after and before the correction.}
 
 \item{point_cex}{point size. Defaults to 0.5.}
 
@@ -51,9 +52,11 @@ will show lambda = 1.000 (corrected) and the original lambda in parentheses.}
 \value{
 (invisibly) a data frame of the genomic inflation factor: one row
 (\code{chr = "all"}) for the overall plot, or one row per chromosome when
-\code{per_chromosome = TRUE}, with a \code{lambda} column. When \code{gc_correct = TRUE}
-the returned lambda is 1.000 (corrected); the original lambda is preserved in an
-\code{lambda_original} column.
+\code{per_chromosome = TRUE}. \code{lambda} is the lambda of the SNPs in that row as
+plotted: after genomic control when \code{gc_correct = TRUE} (1.000 for the whole
+genome; for one chromosome, its lambda divided by the genome-wide lambda), otherwise
+uncorrected. \code{lambda_original} is the uncorrected lambda of those SNPs when
+\code{gc_correct = TRUE}, and NA otherwise.
 }
 \description{
 Draws a quantile-quantile plot of the exact-GWAS p-values from a postGSf90
