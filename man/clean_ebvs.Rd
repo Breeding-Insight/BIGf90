@@ -8,11 +8,13 @@ clean_ebvs(
   random_effect_col,
   solutions_output_name,
   multivariate = 1,
-  trait_names = NULL
+  trait_names = NULL,
+  sigma_a = NULL
 )
 }
 \arguments{
-\item{random_effect_col}{Column where random effect is located, found under RANDOM_GROUP in the renf90.par file.}
+\item{random_effect_col}{the effect number of the animal effect (the number used under RANDOM_GROUP in
+renf90.par, not a data-file column).}
 
 \item{solutions_output_name}{name for the output file.  This field should be in quotes "".}
 
@@ -22,10 +24,13 @@ against the number of traits actually present in the solutions file.}
 
 \item{trait_names}{optional character vector of names for the per-trait EBV columns (multi-trait only),
 in trait order. Defaults to EBV_1, EBV_2, ...}
+
+\item{sigma_a}{optional additive variance(s) for reliabilities, one per trait. NULL takes them from
+renf90.par.}
 }
 \value{
-a tab-separated file with the original id and ebv(s): two columns for a single trait, or ID plus one
-column per trait for a multi-trait model.
+(invisibly) the data frame written: ID and EBV(s), plus SE and REL columns (SE_\if{html}{\out{<trait>}}, REL_\if{html}{\out{<trait>}}
+for multi-trait) when the solutions have standard errors. The file is space-separated.
 }
 \description{
 This function formats BLUP solutions.
@@ -36,11 +41,26 @@ solutions of the random (animal) effect (the ebvs) and matching the renumf90-pro
 original ID for each individual. For a single-trait model it writes two columns, ID and EBV. For a
 multi-trait model (\code{multivariate} > 1) it keeps the trait dimension and writes one EBV column per
 trait (ID, EBV_1, EBV_2, ...).
+
+Original IDs come from the animal's renumbered pedigree (renaddXX.ped, named under FILE in the animal's
+RANDOM_GROUP of renf90.par; column 1 renumbered ID, column 10 original ID), so renf90.inb is not
+required; it is used for the IDs only when no renumbered pedigree is found.
+
+When the solutions file has standard errors (blupf90+ with \code{OPTION sol se}, or the posterior SD in
+gibbsf90+'s final_solutions), SE and reliability columns are added. Reliability is
+\eqn{1 - SE^2 / ((1 + F) \sigma^2_a)}, truncated to \link{0, 1}, where F is the animal's inbreeding from
+renf90.inb (0 when that file is missing) and \eqn{\sigma^2_a} the additive variance of the trait: from
+\code{sigma_a} when given, otherwise the value in renf90.par. renf90.par holds the variances the
+solutions were computed with in a BLUP run with fixed variances; if the variances were estimated in the
+same run (e.g. AI-REML in blupf90+), pass the estimate as \code{sigma_a}.
 }
 \examples{
 \dontrun{
-clean_ebvs(3, "my_clean_ebvs")                    # single trait -> ID, EBV
+clean_ebvs(3, "my_clean_ebvs")                    # single trait -> ID, EBV (+ SE, REL with OPTION sol se)
 clean_ebvs(3, "my_clean_ebvs", multivariate = 3)  # 3 traits    -> ID, EBV_1, EBV_2, EBV_3
 }
 
+}
+\references{
+Reliability from prediction error variance: Henderson CR (1975) Biometrics 31:423-447.
 }

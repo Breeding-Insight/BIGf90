@@ -264,6 +264,51 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
   x[1]
 }
 
+# File named under FILE in the RANDOM_GROUP that contains 'effect' (e.g. renadd02.ped for the animal
+# effect), or NULL when that group has no file.
+.par_group_file <- function(par_lines, effect) {
+  rg <- grep("^\\s*RANDOM_GROUP\\s*$", par_lines)
+  for(k in seq_along(rg)) {
+    eff <- suppressWarnings(as.integer(strsplit(trimws(par_lines[rg[k] + 1]), "\\s+")[[1]]))
+    if(!effect %in% eff) next
+    end <- if(k < length(rg)) rg[k + 1] - 1 else length(par_lines)
+    fl  <- grep("^\\s*FILE\\s*$", par_lines[rg[k]:end]) + rg[k] - 1
+    f   <- if(length(fl)) trimws(par_lines[fl[1] + 1]) else ""
+    return(if(nzchar(f)) f else NULL)
+  }
+  NULL
+}
+
+# Renumbered level -> original ID of the animal effect, plus inbreeding F where renf90.inb has it
+# (CE-1). The map comes from the animal's renumbered pedigree (renaddXX.ped: column 1 = renumbered
+# ID, column 10 = original ID), named under FILE in its RANDOM_GROUP of renf90.par (or the only
+# renadd*.ped in the folder). renf90.inb (original ID, F, renumbered ID) supplies F, and the IDs only
+# when no renumbered pedigree is found. Returns a data frame: level, ID, F (NA when unknown).
+.renum_id_map <- function(effect, dir = ".") {
+  ped <- NULL
+  if(file.exists(file.path(dir, "renf90.par"))) ped <- .par_group_file(readLines(file.path(dir, "renf90.par")), effect)
+  if(is.null(ped) || !file.exists(file.path(dir, ped))) {
+    cand <- list.files(dir, pattern = "^renadd[0-9]+\\.ped$")
+    ped  <- if(length(cand) == 1) cand else NULL
+  }
+  inb <- file.path(dir, "renf90.inb")
+  f_tab <- if(file.exists(inb)) {
+    m <- utils::read.table(inb, header = FALSE, colClasses = "character", fill = TRUE)
+    data.frame(ID = m[[1]], F = suppressWarnings(as.numeric(m[[2]])), level = suppressWarnings(as.integer(m[[3]])),
+               stringsAsFactors = FALSE)
+  } else NULL
+  if(!is.null(ped)) {
+    p <- utils::read.table(file.path(dir, ped), header = FALSE, colClasses = "character", fill = TRUE)
+    if(ncol(p) < 10) stop("The renumbered pedigree ", ped, " has fewer than 10 columns; cannot read original IDs.")
+    map <- data.frame(level = as.integer(p[[1]]), ID = p[[10]], stringsAsFactors = FALSE)
+    map$F <- if(is.null(f_tab)) NA_real_ else f_tab$F[match(map$level, f_tab$level)]
+    return(map)
+  }
+  if(!is.null(f_tab)) return(f_tab[, c("level", "ID", "F")])
+  stop("Cannot map renumbered IDs to original IDs: no renumbered pedigree (renaddXX.ped) or renf90.inb in ",
+       normalizePath(dir), ".")
+}
+
 ## ---------------------------------------------------------------------------
 ## (Co)variance components and heritability (shared by calc_h2, mcmc_diagnostics
 ## and run_cva; review findings CH-1, CH-2, CH-5, MD-3, U-7, U-8)

@@ -263,7 +263,9 @@ clean_ebvs(random_effect_col = animal_effect,
 setwd(base_dir)
 ```
 
-ebvs_clean.txt holds the (G)EBVs keyed back to the original animal IDs. To predict
+ebvs_clean.txt holds the (G)EBVs keyed back to the original animal IDs (read from the renumbered
+pedigree). If the parameter file has OPTION sol se, it also holds each EBV's standard error and
+reliability, 1 - SE^2 / ((1 + F) sigma2_a). To predict
 new records or produce validation statistics from a fitted model, run_predict()
 wraps predictf90 in the same directory; by default its adjusted phenotypes (y*) are
 corrected for the fixed effects only (argument include_effects).

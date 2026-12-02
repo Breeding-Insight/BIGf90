@@ -104,3 +104,44 @@ test_that("qq_plot returns each chromosome's lambda before and after genomic con
   q4 <- qq_plot(d, gc_correct = TRUE, chromosomes = 4)                     # corrected with the genome-wide lambda
   expect_equal(q4$lambda, unname(lam_chr[4] / lam_all))
 })
+
+test_that("clean_ebvs maps IDs from the renumbered pedigree named in renf90.par, without renf90.inb (CE-1)", {
+  in_tmp({
+    writeLines(c(" trait/effect level  solution", "1 1 1 0.5", "1 2 1 0.10", "1 2 2 -0.20", "1 2 3 0.30"), "solutions")
+    writeLines(c("1 0 0 3 0 0 0 0 0 C9", "2 0 0 3 0 0 0 0 0 A7", "3 1 2 1 0 1 0 0 0 B8"), "renadd03.ped")
+    writeLines(c("RANDOM_RESIDUAL VALUES", " 0.7", " RANDOM_GROUP", "     2", " RANDOM_TYPE", " add_an_upginb",
+                 " FILE", "renadd03.ped", "(CO)VARIANCES", " 0.3"), "renf90.par")
+    utils::capture.output(e <- clean_ebvs(2, "ebv.txt"))
+    expect_identical(e$ID, c("C9", "A7", "B8"))
+    expect_equal(e$EBV, c(0.10, -0.20, 0.30))
+    expect_false(any(c("SE", "REL") %in% names(e)))
+  })
+})
+
+test_that("clean_ebvs adds SE and reliability 1 - SE^2 / ((1 + F) sigma2_a) when solutions have SEs (CE-3)", {
+  in_tmp({
+    writeLines(c(" trait/effect level  solution  s.e.", "1 1 1 0.5 0.1", "1 2 1 0.10 0.40",
+                 "1 2 2 -0.20 0.60", "1 2 3 0.30 0.30"), "solutions")
+    writeLines(c("1 0 0 3 0 0 0 0 0 C9", "2 0 0 3 0 0 0 0 0 A7", "3 1 2 1 0 1 0 0 0 B8"), "renadd03.ped")
+    writeLines(c("C9 0.00 1", "A7 0.00 2", "B8 0.25 3"), "renf90.inb")
+    writeLines(c("RANDOM_RESIDUAL VALUES", " 0.7", " RANDOM_GROUP", "     2", " RANDOM_TYPE", " add_an_upginb",
+                 " FILE", "renadd03.ped", "(CO)VARIANCES", " 0.3"), "renf90.par")
+    expect_message(utils::capture.output(e <- clean_ebvs(2, "ebv.txt")), "sigma2_a = 0.3 \\(from renf90.par\\)")
+    expect_equal(e$SE, c(0.40, 0.60, 0.30))
+    expect_equal(e$REL, c(1 - 0.16 / 0.3, 0, 1 - 0.09 / (1.25 * 0.3)))     # 1 - 0.36/0.3 < 0 -> 0
+    utils::capture.output(e2 <- suppressMessages(clean_ebvs(2, "ebv.txt", sigma_a = 0.5)))
+    expect_equal(e2$REL, c(1 - 0.16 / 0.5, 1 - 0.36 / 0.5, 1 - 0.09 / (1.25 * 0.5)))
+  })
+})
+
+test_that("clean_ebvs multi-trait SE and REL columns follow the trait names", {
+  in_tmp({
+    writeLines(c(" trait/effect level  solution  s.e.", "1 2 1 0.1 0.2", "1 2 2 0.2 0.2", "2 2 1 1.1 0.3", "2 2 2 1.2 0.3"),
+               "solutions")
+    writeLines(c("X 0 1", "Y 0 2"), "renf90.inb")
+    utils::capture.output(e <- suppressMessages(clean_ebvs(2, "ebv.txt", multivariate = 2, trait_names = c("bw", "ww"),
+                                                           sigma_a = c(0.4, 0.9))))
+    expect_identical(names(e), c("ID", "bw", "SE_bw", "REL_bw", "ww", "SE_ww", "REL_ww"))
+    expect_equal(e$REL_ww, rep(1 - 0.09 / 0.9, 2))
+  })
+})
