@@ -123,3 +123,45 @@ test_that("a model with no FILE line at all runs", {
   out <- run_fake_cva(input, 1, runs = 1, folds = 3)
   expect_true(file.exists(file.path(out, "cv.txt")))
 })
+
+test_that("multi-trait runs mask every trait of the validation animals by default (CV-6)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  sim <- fake_cv_inputs(input, n_animals = 80, n_traits = 2, miss_trait2 = 0.2, seed = 12)
+  out <- run_fake_cva(input, 2, runs = 1, folds = 4)                      # default mask_traits = "all"
+  for (t in 1:2) for (f in 1:4) {
+    d   <- utils::read.table(file.path(out, sprintf("trait%d/run1/fold%d/renf90_run1_fold%d.dat", t, f, f)))
+    ids <- d[[4]][d[[4]] %in% as.integer(readLines(file.path(out, sprintf("trait%d/run1/fold%d/test_ids_run1_fold%d.txt", t, f, f))))]
+    expect_true(all(d[[1]][d[[4]] %in% ids] == -999) && all(d[[2]][d[[4]] %in% ids] == -999))
+  }
+  expect_true(any(grepl("mask_traits = all", readLines(file.path(out, "cv.txt")))))
+})
+
+test_that("mask_traits = \"target\" masks only the validated trait, with a warning (CV-6)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  fake_cv_inputs(input, n_animals = 60, n_traits = 2, seed = 13)
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+  out <- tempfile("out"); dir.create(out)
+  Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  expect_warning(utils::capture.output(run_cva(
+    missing_value_code = -999, random_effect_col = 2, h2 = c(0.5, 0.5), multivariate = 2, mask_traits = "target",
+    num_runs = 1, num_folds = 3, path_2_execs = execs, input_files_dir = input, output_files_dir = out,
+    output_table_name = "cv.txt", verbose = FALSE)), "other traits stay observed")
+  d <- utils::read.table(file.path(out, "trait1/run1/fold1/renf90_run1_fold1.dat"))
+  expect_true(any(d[[1]] == -999)); expect_false(any(d[[2]] == -999))
+})
+
+test_that("y* keeps every random effect, and a mismatched h2 is flagged (CV-8)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  fake_cv_inputs(input, n_animals = 60, n_traits = 1, max_rec = 2, pe = TRUE, seed = 14)   # variances 1, 1, 1 -> h2 = 1/3
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+  out <- tempfile("out"); dir.create(out)
+  Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  expect_warning(utils::capture.output(run_cva(
+    missing_value_code = -999, random_effect_col = 2, h2 = 0.5, num_runs = 1, num_folds = 3,
+    path_2_execs = execs, input_files_dir = input, output_files_dir = out,
+    output_table_name = "cv.txt", verbose = FALSE)), "imply h2 = 0.333")
+  expect_true("OPTION include_effects 2 3" %in% readLines(file.path(input, "renf90_predict.par")))
+})

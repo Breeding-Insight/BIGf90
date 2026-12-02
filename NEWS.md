@@ -1,3 +1,9 @@
+# BIGf90 1.0.2
+
+* run_cva() masks every trait of the validation animals by default in multi-trait runs (new argument mask_traits = "all"). Previously only the validated trait was masked, so the animal's other records informed its EBV and, with correlated residuals, the y*-based accuracy was overstated (0.075-0.10 higher than the true accuracy on simulated data). mask_traits = "target" keeps the old behaviour, with a warning.
+* run_cva() now corrects y* for the fixed effects only: predictf90's include_effects lists the animal effect and every other random effect in renf90.par. Previously permanent-environment and other random solutions from the full data were subtracted from y*, and r / sqrt(h2) overstated accuracy in repeatability models (0.612 reported vs 0.536 true on simulated data). run_cva() also warns when the h2 supplied differs from the h2 implied by the variances in renf90.par (single-trait models).
+* mcmc_diagnostics() computes the Raftery-Lewis dependence factor on the stored samples, so it no longer grows with the storage interval; previously any chain stored with gibbs_keep of about 6 or more was reported as not converged. Its suggested run_gibbs() settings now take the storage interval from the lag at which the autocorrelation drops below 0.1 (instead of the dependence factor) and the length from Raftery-Lewis and the effective sample size, in sampler rounds.
+
 # BIGf90 1.0.1
 
 * run_cva() now draws cross-validation folds over animals instead of records. Previously, with repeated records per animal, one animal could fall in several folds, be validated more than once per run, and each fold masked far more than 1/num_folds of the data. Each animal is now in exactly one fold per run.

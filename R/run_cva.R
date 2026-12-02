@@ -8,10 +8,15 @@
 #' Folds are drawn over animals, not records: all records of an animal are masked together and each animal is
 #' validated once per run. For each trait, the validation animals of a fold are those of its animals that have an
 #' observed record for that trait; records that are missing in the data are never scored, and their y* are discarded.
+#' y* is the phenotype corrected for the fixed effects only: predictf90 keeps the animal effect and every other
+#' random effect in the model (e.g. permanent environment) in y*, so that the phenotypic variance of y* matches the
+#' h2 used as divisor (h2 = additive variance / sum of all variance components). In maternal models the dam's
+#' maternal effects therefore remain in y*.
 #' For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
-#' the full multi-trait model (only that trait's phenotype is masked in the test fold, the others stay observed),
-#' and predictive ability / bias / accuracy are reported per trait. \code{multivariate = 1} (the default) is the
-#' single-trait analysis and behaves exactly as before.
+#' the full multi-trait model and predictive ability / bias / accuracy are reported per trait. By default
+#' (\code{mask_traits = "all"}) all traits of the validation animals are masked, as for selection candidates without
+#' records. With \code{mask_traits = "target"} only the validated trait is masked; the animal's other records then
+#' inform its EBV, and with correlated residuals the y*-based accuracy is overstated.
 #'
 #' @param missing_value_code code used in the .par file after OPTION MISSING to indicate missing phenotype, if this option is no use, this value must be 0.
 #' @param random_effect_col Column where random effect is located, found under RANDOM_GROUP in the renf90.par file.
@@ -21,6 +26,8 @@
 #' @param num_folds Number of folds to be generated within each independent run.
 #' @param multivariate number of traits in the model. Default 1 = single-trait CVA (unchanged). A value greater
 #'   than 1 validates each of the traits in turn within the multi-trait model and reports results per trait.
+#' @param mask_traits multi-trait only: "all" (default) masks every trait of the validation animals; "target" masks
+#'   only the trait being validated (the animal's other traits stay observed).
 #' @param ystar_value_cols optional integer vector giving, for each trait, the column of \code{yhat_residual} that
 #'   holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is in column \code{t + 1}
 #'   (id in column 1); for a single trait this is column 2, as before.
@@ -55,6 +62,7 @@ run_cva <- function(missing_value_code = NULL,
                     num_runs = NULL,
                     num_folds = NULL,
                     multivariate = 1,
+                    mask_traits = c("all", "target"),
                     ystar_value_cols = NULL,
                     path_2_execs = ".",
                     input_files_dir = ".",
@@ -88,6 +96,10 @@ run_cva <- function(missing_value_code = NULL,
   if(length(h2) != n_traits) stop("Provide one h2 per trait: length(h2) = ", length(h2), " but multivariate = ", n_traits, ".")
   if(is.null(ystar_value_cols)) ystar_value_cols <- traits + 1L    # trait t -> yhat_residual column t + 1 (col 2 for a single trait)
   if(length(ystar_value_cols) != n_traits) stop("'ystar_value_cols' must have one column per trait.")
+  mask_traits <- match.arg(mask_traits)
+  if(n_traits > 1 && mask_traits == "target")
+    warning("mask_traits = \"target\": the validation animals' other traits stay observed. With correlated ",
+            "residuals this overstates the y*-based accuracy; use \"all\" to mimic animals without records.")
   # Column of the animal id in the phenotype frame (after dropping renf90.dat's leading blank column):
   # traits occupy the first n_traits columns, so effect 'random_effect_col' sits at n_traits + random_effect_col
   # (which is random_effect_col + 1 when n_traits == 1, i.e. the original single-trait value).
@@ -100,6 +112,31 @@ run_cva <- function(missing_value_code = NULL,
 
   # Check files in the parameter files
   parfile <- readLines(file.path(input_files_dir,"renf90.par"))
+
+  # Random effects of the model (CV-8): every effect number listed under a RANDOM_GROUP. predictf90 keeps
+  # them all in y*, so y* is corrected for the fixed effects only and its variance matches h2's denominator.
+  rg_lines       <- base::grep("^\\s*RANDOM_GROUP\\s*$", parfile)
+  random_effects <- suppressWarnings(base::as.integer(base::unlist(
+                      base::strsplit(base::trimws(parfile[rg_lines + 1]), "\\s+"))))
+  keep_effects   <- base::unique(c(random_effect_col, random_effects[!base::is.na(random_effects)]))
+
+  # Compare the h2 supplied with the h2 implied by the variances in renf90.par (single trait, one effect per
+  # random group): additive variance / (all random-effect variances + residual variance).
+  par_h2 <- tryCatch({
+    if(n_traits != 1 || length(rg_lines) == 0) NULL else {
+      cov_lines <- base::grep("^\\s*\\(CO\\)VARIANCES\\s*$", parfile)
+      grp_eff   <- suppressWarnings(base::as.integer(base::trimws(parfile[rg_lines + 1])))
+      grp_var   <- base::vapply(rg_lines, function(i) base::as.numeric(base::strsplit(base::trimws(
+                     parfile[cov_lines[cov_lines > i][1] + 1]), "\\s+")[[1]][1]), numeric(1))
+      res_var   <- base::as.numeric(base::strsplit(base::trimws(
+                     parfile[base::grep("RANDOM_RESIDUAL", parfile)[1] + 1]), "\\s+")[[1]][1])
+      if(any(base::is.na(grp_eff)) || !(random_effect_col %in% grp_eff)) NULL else
+        grp_var[grp_eff == random_effect_col] / (sum(grp_var) + res_var)
+    }
+  }, error = function(e) NULL)
+  if(!is.null(par_h2) && base::length(par_h2) == 1 && is.finite(par_h2) && abs(par_h2 - h2[1]) > 0.02)
+    warning("h2 = ", h2[1], " but the variances in renf90.par imply h2 = ", round(par_h2, 3),
+            " (additive / sum of all variance components). Accuracy is computed with the h2 you supplied.")
 
   snpfile <- grep("SNP_file", parfile)
   if(length(snpfile) != 0) {
@@ -141,6 +178,7 @@ run_cva <- function(missing_value_code = NULL,
         "  random_effect_col = ", random_effect_col,"\n",
         "  h2 = ", paste(h2, collapse = " "),"\n",
         "  multivariate (n traits) = ", n_traits,"\n",
+        "  mask_traits = ", mask_traits, "\n",
         "  num_runs = ", num_runs,"\n",
         "  num_folds =", num_folds,"\n",
         "Directories:\n",
@@ -238,11 +276,13 @@ run_cva <- function(missing_value_code = NULL,
   }
   output <- execute_command(command = paste0(file.path(path_2_execs, blup)," ", blup_parfile), logfile = "run_blup.log")
 
-  # predictf90 on a copy of renf90.par that adjusts the phenotype for all effects
-  # except the random (animal) effect -> yhat = corrected phenotype (y*) for every trait
+  # predictf90 on a copy of renf90.par that adjusts the phenotype for the FIXED effects only: the animal
+  # effect and every other random effect are listed in include_effects, so they stay in y* (CV-8).
+  # Previously only the animal effect was kept, so y* lost the full-data PE (and other random) solutions,
+  # which used the validation records themselves, and r / sqrt(h2) overstated accuracy.
   predict_par <- base::readLines("renf90.par")
   if(data_file_name != "renf90.dat") predict_par <- swap_datafile(predict_par, data_file_name)
-  predict_par <- c(predict_par, base::paste("OPTION include_effects", random_effect_col))
+  predict_par <- c(predict_par, base::paste("OPTION include_effects", base::paste(keep_effects, collapse = " ")))
   base::writeLines(predict_par, "renf90_predict.par")
   command_predict <- paste0(file.path(path_2_execs, predict), " ", "renf90_predict.par")
   output <- execute_command(command = command_predict, logfile = "run_predict.log")
@@ -314,12 +354,14 @@ run_cva <- function(missing_value_code = NULL,
 
     if(verbose && n_traits > 1) base::cat(base::sprintf("\n=== Validating trait %d (h2 = %s) ===\n", t, h2_t))
 
-    # Mask ONLY trait t (data column position t) for the fold animals; every other trait stays observed
+    # Mask the fold animals' records (CV-6): every trait by default (mask_traits = "all"), so the validation
+    # animals are like selection candidates without records; only trait t with mask_traits = "target".
+    mask_cols    <- if(mask_traits == "all") traits else t
     mutated_data <- base::lapply(folds, function(f)
       base::lapply(1:num_folds, function(i) {
         p   <- bf90_phenos
         hit <- p[[id_pos]] %in% f[[i]]
-        p[[t]] <- base::ifelse(hit, missing_value_code, p[[t]])
+        for(mc in mask_cols) p[[mc]] <- base::ifelse(hit, missing_value_code, p[[mc]])
         p
       }))
 
@@ -440,6 +482,8 @@ run_cva <- function(missing_value_code = NULL,
   writeLines(paste("  random_effect_col =", random_effect_col), output_file)
   writeLines(paste("  h2 =", paste(h2, collapse = " ")), output_file)
   writeLines(paste("  multivariate (n traits) =", n_traits), output_file)
+  writeLines(paste("  mask_traits =", mask_traits), output_file)
+  writeLines(paste("  y* keeps effects =", paste(keep_effects, collapse = " ")), output_file)
   writeLines(paste("  num_runs =", num_runs), output_file)
   writeLines(paste("  num_folds =", num_folds), output_file)
 

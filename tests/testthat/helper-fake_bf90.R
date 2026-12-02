@@ -84,3 +84,13 @@ fake_cv_inputs <- function(dir, n_animals = 300, n_traits = 1, max_rec = 1, miss
   utils::write.table(truth, file.path(dir, "truth.txt"), row.names = FALSE, quote = FALSE)
   invisible(list(truth = truth, data = as.data.frame(dat)))
 }
+
+# Write a gibbsf90+-style 'gibbs_samples' file: header, one descriptor line per parameter
+# ("pos eff1 eff2 trt1 trt2"), then for each stored sample a "round n_params" line and a values line.
+write_gibbs_samples <- function(path, desc, vals, rounds) {
+  np  <- length(desc)
+  out <- c(paste(1, np), desc)
+  for (i in seq_len(nrow(vals)))
+    out <- c(out, paste(rounds[i], np), paste(format(vals[i, ], digits = 8), collapse = " "))
+  writeLines(out, path)
+}

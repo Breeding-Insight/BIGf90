@@ -10,10 +10,12 @@
 #' (and, when the genetic effect is identified via random_effect, the derived
 #' heritability). For each parameter it reports the posterior mean, SD and median,
 #' the 95\% HPD interval, the effective sample size (ESS), the Geweke z and the
-#' Raftery-Lewis dependence factor, and a \code{status} of "converged",
+#' Raftery-Lewis dependence factor (computed on the stored samples, so it does not depend on the
+#' storage interval), and a \code{status} of "converged",
 #' "borderline" or "failed". A \code{warning} is emitted if any parameter has not
-#' converged. It also returns suggested \code{run_gibbs()} settings (burn-in, total
-#' iterations, thinning) from the Raftery-Lewis diagnostic, and the heritability
+#' converged. It also returns suggested \code{run_gibbs()} settings: burn-in and length from the
+#' Raftery-Lewis diagnostic and the effective sample size (in sampler rounds), and a storage interval
+#' from the lag at which the autocorrelation drops below 0.1; and the heritability
 #' posterior with a 95\% HPD interval.
 #'
 #' By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
@@ -115,7 +117,11 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   smry <- summary(S)
   ess  <- coda::effectiveSize(S)
   gew  <- coda::geweke.diag(S)
-  raf  <- try(coda::raftery.diag(S), silent = TRUE)
+  # Raftery-Lewis on the STORED samples (thin = 1), so the dependence factor I measures the
+  # autocorrelation between stored samples. With thin = <storage interval>, coda reports N in sampler
+  # rounds but Nmin in samples, and I = N / Nmin grew with the interval, so a well-mixed chain stored
+  # every 10 rounds was always "failed" (review finding MD-1). M and N are converted to rounds below.
+  raf  <- try(coda::raftery.diag(coda::mcmc(V)), silent = TRUE)
   st <- smry$statistics; if (is.null(dim(st))) { st <- t(as.matrix(st)); rownames(st) <- nm }
   qt <- smry$quantiles;  if (is.null(dim(qt))) { qt <- t(as.matrix(qt)); rownames(qt) <- nm }
   hpd <- coda::HPDinterval(S, prob = 0.95)
@@ -131,7 +137,8 @@ mcmc_diagnostics <- function(input_files_dir = ".",
             "(raftery_I reported as NA). All other diagnostics still ran.", call. = FALSE)
   if (raf_ok) {
     rm <- raf$resmatrix; if (is.null(dim(rm))) rm <- matrix(rm, nrow = 1, dimnames = list(nm[1], names(rm)))
-    rI[rownames(rm)] <- rm[, 4]; rM <- max(rm[, 1], na.rm = TRUE); rN <- max(rm[, 2], na.rm = TRUE)
+    rI[rownames(rm)] <- rm[, 4]
+    rM <- max(rm[, 1], na.rm = TRUE) * thin; rN <- max(rm[, 2], na.rm = TRUE) * thin   # samples -> rounds
   }
   
   ## ---- per-parameter verdict + table ---------------------------------------
@@ -150,11 +157,21 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   converged <- all(status == "converged")
   
   ## ---- suggested run_gibbs re-run (Raftery-Lewis) --------------------------
+  # Storage interval: the lag (in stored samples) at which every parameter's autocorrelation drops
+  # below 0.1, times the current interval. Length: enough rounds for Raftery-Lewis and for every
+  # parameter to reach an ESS of ess_min at the current mixing rate. (The dependence factor I is a
+  # sample-size inflation factor, not a thinning interval, so it is no longer used as one.)
+  lag01 <- vapply(seq_len(np), function(j) {
+    a <- stats::acf(V[, j], lag.max = min(n - 1, 2000), plot = FALSE)$acf[-1]
+    k <- which(abs(a) < 0.1)[1]
+    if (is.na(k)) length(a) else k
+  }, numeric(1))
+  rounds_for_ess <- ceiling(ess_min / max(min(ess), 1) * n * thin)
   suggested <- NULL
   if (raf_ok && is.finite(rN))
-    suggested <- list(gibbs_iter = as.integer(ceiling(rN)),
+    suggested <- list(gibbs_iter = as.integer(ceiling(max(rN, rM + rounds_for_ess))),
                       gibbs_burn = as.integer(ceiling(rM)),
-                      gibbs_keep = as.integer(max(ceiling(max(rI, na.rm = TRUE)), as.numeric(thin))))
+                      gibbs_keep = as.integer(max(1, ceiling(thin * max(lag01)))))
   
   ## ---- heritability posterior with a 95% HPD interval ----------------------
   heritability <- NULL
@@ -180,7 +197,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
                "== What to look for (per parameter) ==",
                "  ess        effective sample size  (want >= 100; higher is better)",
                "  geweke_z   start-vs-end z-score    (want |z| < 2; |z| > 3 = drift / not stationary)",
-               "  raftery_I  dependence factor       (want < 5; large = slow mixing / a variance stuck near 0)",
+               "  raftery_I  dependence factor       (want < 5; on stored samples; large = slow mixing / a variance stuck near 0)",
                "  status     per-parameter verdict   (want 'converged'; 'borderline'/'failed' = run longer)",
                "  mean, median, 95% HPD [low, high]  = posterior estimate and credible interval"), con)
   if (!is.null(suggested))
