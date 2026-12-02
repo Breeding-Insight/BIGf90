@@ -59,7 +59,7 @@ holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is i
 \item{verbose}{logical defining if information will be printed on the console}
 }
 \value{
-a tab-separated file that includes predictive ability, accuracy and bias estimates of ebvs (per trait when multivariate > 1).
+a tab-separated file that includes predictive ability, dispersion (b1), mean bias and accuracy of ebvs (per trait when multivariate > 1). Versions before 1.0.2 labelled the dispersion slope "bias".
 }
 \description{
 This function runs a K-fold cross-validation analysis (CVA) using blupf90 modules.
@@ -67,7 +67,7 @@ This function runs a K-fold cross-validation analysis (CVA) using blupf90 module
 \details{
 This function sets up and runs a K-fold cross-validation analysis (CVA) using blupf90+ and predictf90.
 The function run_renumf90 needs to be used beforehand to process a .par file created by the user.
-Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, and bias as the regression of y* on the ebvs.
+Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, dispersion as the slope (b1) of the regression of y* on the ebvs (expected 1; below 1 means the ebvs are over-dispersed, above 1 under-dispersed), and mean bias as the mean of y* minus the ebv over validation records (expected 0).
 Folds are drawn over animals, not records: all records of an animal are masked together and each animal is
 validated once per run. For each trait, the validation animals of a fold are those of its animals that have an
 observed record for that trait; records that are missing in the data are never scored, and their y* are discarded.
@@ -76,7 +76,7 @@ random effect in the model (e.g. permanent environment) in y*, so that the pheno
 h2 used as divisor (h2 = additive variance / phenotypic variance, computed as in \code{\link{calc_h2}}). In maternal models the dam's
 maternal effects therefore remain in y*.
 For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
-the full multi-trait model and predictive ability / bias / accuracy are reported per trait. By default
+the full multi-trait model and predictive ability / dispersion / mean bias / accuracy are reported per trait. By default
 (\code{mask_traits = "all"}) all traits of the validation animals are masked, as for selection candidates without
 records. With \code{mask_traits = "target"} only the validated trait is masked; the animal's other records then
 inform its EBV, and with correlated residuals the y*-based accuracy is overstated.

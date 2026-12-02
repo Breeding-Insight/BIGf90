@@ -181,3 +181,22 @@ test_that("multivariate must match the number of traits in renf90.par", {
   input <- tempfile("in"); dir.create(input); fake_cv_inputs(input, n_animals = 60, n_traits = 2, seed = 16)
   expect_error(run_fake_cva(input, 1), "renf90.par has 2 trait")
 })
+
+test_that("dispersion (b1) and mean bias are reported, computed from y* and the EBVs (CV-7)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input); fake_cv_inputs(input, n_animals = 120, n_traits = 1, seed = 21)
+  out <- run_fake_cva(input, 1)
+  res <- readLines(file.path(out, "cv.txt"))
+  avg <- function(m) as.numeric(sub(".* ", "", grep(paste0("^", m, " Average"), res, value = TRUE)))
+  expect_length(avg("dispersion \\(b1\\)"), 1)
+  expect_length(avg("mean bias"), 1)
+  expect_false(any(grepl("^bias ", res)))
+  # recompute run 1 from the files run_cva leaves behind
+  e <- do.call(rbind, lapply(1:5, function(f) utils::read.table(file.path(out, sprintf("run1/fold%d/ebvs_for_cv_run1_fold%d.dat", f, f)), header = TRUE)))
+  yh <- utils::read.table(file.path(out, "yhat_residual"))
+  ys <- data.frame(V3 = yh$V1, ys = yh$V2)
+  m <- merge(e, ys, by = "V3")
+  per_run <- function(metric) as.numeric(sub(".* ", "", grep(paste0("^", metric, " Run 1 "), res, value = TRUE)))
+  expect_equal(per_run("dispersion \\(b1\\)"), round(unname(coef(lm(ys ~ V4, m))[2]), 3))
+  expect_equal(per_run("mean bias"), round(mean(m$ys - m$V4), 3))
+})

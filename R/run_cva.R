@@ -4,7 +4,7 @@
 #'
 #' This function sets up and runs a K-fold cross-validation analysis (CVA) using blupf90+ and predictf90.
 #' The function run_renumf90 needs to be used beforehand to process a .par file created by the user.
-#' Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, and bias as the regression of y* on the ebvs.
+#' Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, dispersion as the slope (b1) of the regression of y* on the ebvs (expected 1; below 1 means the ebvs are over-dispersed, above 1 under-dispersed), and mean bias as the mean of y* minus the ebv over validation records (expected 0).
 #' Folds are drawn over animals, not records: all records of an animal are masked together and each animal is
 #' validated once per run. For each trait, the validation animals of a fold are those of its animals that have an
 #' observed record for that trait; records that are missing in the data are never scored, and their y* are discarded.
@@ -13,7 +13,7 @@
 #' h2 used as divisor (h2 = additive variance / phenotypic variance, computed as in \code{\link{calc_h2}}). In maternal models the dam's
 #' maternal effects therefore remain in y*.
 #' For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
-#' the full multi-trait model and predictive ability / bias / accuracy are reported per trait. By default
+#' the full multi-trait model and predictive ability / dispersion / mean bias / accuracy are reported per trait. By default
 #' (\code{mask_traits = "all"}) all traits of the validation animals are masked, as for selection candidates without
 #' records. With \code{mask_traits = "target"} only the validated trait is masked; the animal's other records then
 #' inform its EBV, and with correlated residuals the y*-based accuracy is overstated.
@@ -39,7 +39,7 @@
 #' @param seed set seed for the stochastic process
 #' @param verbose logical defining if information will be printed on the console
 #'
-#' @return a tab-separated file that includes predictive ability, accuracy and bias estimates of ebvs (per trait when multivariate > 1).
+#' @return a tab-separated file that includes predictive ability, dispersion (b1), mean bias and accuracy of ebvs (per trait when multivariate > 1). Versions before 1.0.2 labelled the dispersion slope "bias".
 #' @import dplyr
 #' @examples
 #' ## CVA with 5 independent runs dividing the data into 10 folds.
@@ -426,35 +426,40 @@ run_cva <- function(missing_value_code = NULL,
     base::colnames(corrected_phenos) <- c("V1", "V2")
 
     ystar_correlations <- base::numeric(num_runs)
-    bias_list          <- base::numeric(num_runs)
+    dispersion_list    <- base::numeric(num_runs)   # slope b1 of y* on EBV (CV-7; was labelled "bias")
+    mean_bias_list     <- base::numeric(num_runs)   # mean(y* - EBV) over validation records (CV-7)
     accuracy_list      <- base::numeric(num_runs)
 
     for (i in 1:num_runs) {
       ystar <- dplyr::inner_join(ebvs_for_cv_runs[[base::sprintf("ebvs_for_cv_run%d", i)]], corrected_phenos, by = c("V3" = "V1"))
       if(base::nrow(ystar) < 3) {
         base::warning("run_cva: fewer than 3 validation records for trait ", t, " in run ", i, "; metrics set to NA.")
-        ystar_correlations[i] <- bias_list[i] <- accuracy_list[i] <- NA_real_
+        ystar_correlations[i] <- dispersion_list[i] <- mean_bias_list[i] <- accuracy_list[i] <- NA_real_
         next
       }
       ystar_correlations[i] <- base::round(stats::cor(ystar$V4, ystar$V2), 3)
 
-      model <- stats::lm(V2 ~ V4, data = ystar)   # bias (LR b1): corrected phenotype (V2) regressed on EBV (V4)
-      bias_list[i] <- base::round(stats::coefficients(model)["V4"], 3)
+      # Dispersion (CV-7): slope b1 of the corrected phenotype (V2) on the EBV (V4); 1 = no dispersion bias,
+      # < 1 = EBVs over-dispersed, > 1 = under-dispersed. Mean bias: mean of y* minus EBV (0 = unbiased level).
+      model <- stats::lm(V2 ~ V4, data = ystar)
+      dispersion_list[i] <- base::round(stats::coefficients(model)["V4"], 3)
+      mean_bias_list[i]  <- base::round(base::mean(ystar$V2 - ystar$V4), 3)
 
       accuracy_list[i] <- base::round(ystar_correlations[i] / base::sqrt(h2_t), 3)
     }
 
     # Per-run and averaged results for this trait
     res_runs <- base::data.frame(
-      Metric = rep(c("predictive ability", "bias", "accuracy"), each = num_runs),
-      Run    = paste("Run", rep(1:num_runs, times = 3)),
-      Value  = c(ystar_correlations, bias_list, accuracy_list)
+      Metric = rep(c("predictive ability", "dispersion (b1)", "mean bias", "accuracy"), each = num_runs),
+      Run    = paste("Run", rep(1:num_runs, times = 4)),
+      Value  = c(ystar_correlations, dispersion_list, mean_bias_list, accuracy_list)
     )
     res_avg <- base::data.frame(
-      Metric = c("predictive ability", "bias", "accuracy"),
+      Metric = c("predictive ability", "dispersion (b1)", "mean bias", "accuracy"),
       Run    = "Average",
       Value  = c(base::round(base::mean(ystar_correlations), 3),
-                 base::round(base::mean(bias_list), 3),
+                 base::round(base::mean(dispersion_list), 3),
+                 base::round(base::mean(mean_bias_list), 3),
                  base::round(base::mean(ystar_correlations) / base::sqrt(h2_t), 3))
     )
     if(n_traits > 1) { res_runs <- base::cbind(Trait = t, res_runs); res_avg <- base::cbind(Trait = t, res_avg) }
@@ -462,8 +467,8 @@ run_cva <- function(missing_value_code = NULL,
     all_avgs[[ti]] <- res_avg
 
     if(verbose && n_traits > 1)
-      base::cat(base::sprintf("  trait %d -> predictive ability %.3f | bias %.3f | accuracy %.3f\n",
-                              t, base::mean(ystar_correlations), base::mean(bias_list),
+      base::cat(base::sprintf("  trait %d -> predictive ability %.3f | dispersion (b1) %.3f | mean bias %.3f | accuracy %.3f\n",
+                              t, base::mean(ystar_correlations), base::mean(dispersion_list), base::mean(mean_bias_list),
                               base::mean(ystar_correlations) / base::sqrt(h2_t)))
   }
 
@@ -485,11 +490,11 @@ run_cva <- function(missing_value_code = NULL,
   writeLines(paste("  num_folds =", num_folds), output_file)
 
   # Write section title and detailed per-run results
-  writeLines("\n***** Predictive Ability, Bias, and Accuracy Per Run *****", output_file)
+  writeLines("\n***** Predictive Ability, Dispersion, Mean Bias and Accuracy Per Run *****", output_file)
   utils::write.table(verbose_results, file = output_file, row.names = FALSE, quote = FALSE, append = TRUE)
 
   # Write section title and summary results
-  writeLines("\n***** Predictive Ability, Bias, and Accuracy Results (Averages) *****", output_file)
+  writeLines("\n***** Predictive Ability, Dispersion, Mean Bias and Accuracy Results (Averages) *****", output_file)
   utils::write.table(summary_data, file = output_file, row.names = FALSE, quote = FALSE, append = TRUE)
 
   # Close the output file
@@ -497,12 +502,12 @@ run_cva <- function(missing_value_code = NULL,
 
   # Print the results per run if verbose is TRUE
   if (verbose) {
-    base::cat("\n*****Predictive Ability, Bias, and Accuracy Per Run*****\n")
+    base::cat("\n*****Predictive Ability, Dispersion, Mean Bias and Accuracy Per Run*****\n")
     print(verbose_results, row.names = FALSE)
   }
 
   # Print out summarized results regardless of Verbose
-  base::cat("\n*****Predictive Ability, Bias, and Accuracy Results*****\n")
+  base::cat("\n*****Predictive Ability, Dispersion, Mean Bias and Accuracy Results*****\n")
   print(summary_data, row.names = FALSE)
 
   # Set the working directory back to the original path

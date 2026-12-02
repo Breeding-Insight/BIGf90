@@ -69,7 +69,7 @@ module, R-side post-processors, and higher-level workflows that chain the module
 |                    | clean_ebvs()  | (R)            | Key the (G)EBVs back to original IDs                  |
 |                    | manhattan_plot()| (R)          | GWAS Manhattan plot (variance explained or -log10 p)  |
 |                    | qq_plot()     | (R)            | GWAS QQ plot + genomic inflation lambda               |
-| **Workflows**      | run_cva()     | renumf90 + blupf90+ | K-fold cross-validation (ability, bias, accuracy) |
+| **Workflows**      | run_cva()     | renumf90 + blupf90+ | K-fold cross-validation (ability, dispersion, bias, accuracy) |
 |                    | run_gwas()    | preGSf90 + blupf90+ + postGSf90 | ssGBLUP / wssGBLUP GWAS pipeline      |
 
 Because these functions call the external BLUPf90 executables, the code below is
@@ -289,8 +289,10 @@ run_cva(path_2_execs      = path_2_execs,
 ```
 
 cv_results.txt reports, using the phenotype corrected for fixed effects (y\*):
-**predictive ability** = cor(y\*, ebv^), **bias** = the slope of the regression of
-y\* on ebv^ (1 = unbiased), and **accuracy** = predictive ability / sqrt(h2).
+**predictive ability** = cor(y\*, ebv^), **dispersion (b1)** = the slope of the regression
+of y\* on ebv^ (1 = no dispersion bias; below 1 the ebvs are over-dispersed), **mean bias**
+= the mean of y\* minus ebv^ over validation records (0 = no level bias), and **accuracy** =
+predictive ability / sqrt(h2). Versions before 1.0.2 called the dispersion slope "bias".
 
 For genomic runs, genotyped_only controls the reference set:
 
