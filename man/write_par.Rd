@@ -60,10 +60,12 @@ Defaults to c(1, 2, 3, 0, 0).}
 permanent-environment / repeatability term). NULL to omit.}
 
 \item{residual_variance}{starting residual (co)variance written under RESIDUAL_VARIANCE. A
-scalar for one trait, or a matrix for multi-trait (one row per line).}
+scalar for one trait, or an n_traits x n_traits matrix for multi-trait (one row per line). It
+must be symmetric and positive definite.}
 
 \item{covariances}{starting (co)variance for the random effect, written under (CO)VARIANCES.
-Scalar or matrix. NULL to omit.}
+Scalar or square matrix (n_traits rows, or a multiple of it for correlated effects such as
+direct + maternal), symmetric and positive definite. NULL to omit.}
 
 \item{covariances_pe}{starting (co)variance of the permanent-environment effect, written under
 (CO)VARIANCES_PE (scalar, or an n_traits x n_traits matrix). Needs \code{optional} to include
@@ -82,8 +84,8 @@ inbreeding from the pedigree (for the inbreeding-adjusted A-inverse); a file nam
 inbreeding coefficients. NULL (default) writes nothing; recent RENUMF90 versions compute
 inbreeding by default (they write renf90.inb).}
 
-\item{snp_file}{genotype file written under SNP_FILE (inside the random-effect block). Leave
-NULL for a pedigree-only model.}
+\item{snp_file}{genotype file written under SNP_FILE (inside the random-effect block, so
+\code{random} must be set). Leave NULL for a pedigree-only model.}
 
 \item{missing_value}{value written as "OPTION missing \if{html}{\out{<value>}}". Leave NULL to omit.}
 

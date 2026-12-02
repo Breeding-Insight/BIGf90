@@ -50,9 +50,11 @@
 #' @param optional keyword(s) written under an OPTIONAL line after RANDOM (e.g. "pe" for a
 #'   permanent-environment / repeatability term). NULL to omit.
 #' @param residual_variance starting residual (co)variance written under RESIDUAL_VARIANCE. A
-#'   scalar for one trait, or a matrix for multi-trait (one row per line).
+#'   scalar for one trait, or an n_traits x n_traits matrix for multi-trait (one row per line). It
+#'   must be symmetric and positive definite.
 #' @param covariances starting (co)variance for the random effect, written under (CO)VARIANCES.
-#'   Scalar or matrix. NULL to omit.
+#'   Scalar or square matrix (n_traits rows, or a multiple of it for correlated effects such as
+#'   direct + maternal), symmetric and positive definite. NULL to omit.
 #' @param covariances_pe starting (co)variance of the permanent-environment effect, written under
 #'   (CO)VARIANCES_PE (scalar, or an n_traits x n_traits matrix). Needs \code{optional} to include
 #'   "pe". Without it RENUMF90 chooses the PE starting value itself, and in BLUP with fixed variances
@@ -66,8 +68,8 @@
 #'   inbreeding from the pedigree (for the inbreeding-adjusted A-inverse); a file name supplies
 #'   inbreeding coefficients. NULL (default) writes nothing; recent RENUMF90 versions compute
 #'   inbreeding by default (they write renf90.inb).
-#' @param snp_file genotype file written under SNP_FILE (inside the random-effect block). Leave
-#'   NULL for a pedigree-only model.
+#' @param snp_file genotype file written under SNP_FILE (inside the random-effect block, so
+#'   \code{random} must be set). Leave NULL for a pedigree-only model.
 #' @param missing_value value written as "OPTION missing <value>". Leave NULL to omit.
 #' @param options character vector of extra OPTION lines given WITHOUT the leading "OPTION "
 #'   (e.g. c("callrate 0.9", "cat 0 0")).
@@ -163,6 +165,32 @@ write_par <- function(file = NULL,
     if(!is.null(x) && !(length(x) == 1 && n_traits == 1) && !(is.matrix(x) && all(dim(x) == n_traits)))
       stop("'", v[[1]], "' must be a number (one trait) or an n_traits x n_traits matrix.")
   }
+
+  # Starting (co)variances must be usable before RENUMF90 and the solvers see them (WP-5): the residual and
+  # PE matrices are n_traits x n_traits, the random-effect matrix a multiple of that (correlated effects,
+  # e.g. direct + maternal), and every one symmetric and positive definite.
+  check_vc <- function(x, name, multiple = FALSE) {
+    if(is.null(x)) return(invisible())
+    m <- if(is.matrix(x)) x else if(length(x) == 1) matrix(x) else
+      stop("'", name, "' must be a number (one trait) or a square matrix, one row per line of the .par.")
+    if(!is.numeric(m) || anyNA(m)) stop("'", name, "' must be numeric, without NA.")
+    k <- nrow(m)
+    ok_dim <- ncol(m) == k && (if(multiple) k %% n_traits == 0 else k == n_traits)
+    if(!ok_dim)
+      stop("'", name, "' is ", nrow(m), " x ", ncol(m), "; it must be ",
+           if(multiple) paste0("square with a multiple of ", n_traits, " rows") else paste(n_traits, "x", n_traits),
+           " for ", n_traits, " trait(s).")
+    if(!isSymmetric(unname(m), tol = 1e-8)) stop("'", name, "' must be symmetric.")
+    if(min(eigen(m, symmetric = TRUE, only.values = TRUE)$values) <= 0)
+      stop("'", name, "' must be positive definite (all variances > 0, correlations inside (-1, 1)).")
+    invisible()
+  }
+  check_vc(residual_variance, "residual_variance")
+  check_vc(covariances, "covariances", multiple = TRUE)
+  check_vc(covariances_pe, "covariances_pe")
+  check_vc(covariances_mpe, "covariances_mpe")
+  if(!is.null(snp_file) && is.null(rnd))                                                       # WP-6
+    stop("'snp_file' needs the animal effect set with 'random': SNP_FILE belongs to its block.")
 
   ## Format a scalar/vector/matrix (co)variance as one line per matrix row
   var_lines <- function(x) {

@@ -188,3 +188,23 @@ test_that("write_par checks the new arguments", {
   expect_identical(do.call(write_par, c(args, list(overwrite = TRUE, inbreeding = "f.txt")))[
     match("INBREEDING", do.call(write_par, c(args, list(overwrite = TRUE, inbreeding = "f.txt")))) + 1], "f.txt")
 })
+
+test_that("starting (co)variances must be square, symmetric and positive definite; SNP_FILE needs the animal effect (WP-5, WP-6)", {
+  d <- tempfile(); dir.create(d)
+  base <- list(file = file.path(d, "m.par"), datafile = "p.txt", traits = c(3, 4),
+               effects = list(cg = list(col = 2, type = "cross", class = "alpha"),
+                              animal = list(col = 1, type = "cross", class = "alpha")),
+               random = 1, pedigree_file = "ped.txt", overwrite = TRUE,
+               residual_variance = matrix(c(1, 0.2, 0.2, 1), 2), covariances = matrix(c(0.3, 0.1, 0.1, 0.3), 2))
+  go <- function(...) { a <- base; b <- list(...); a[names(b)] <- b; do.call(write_par, a) }
+  expect_silent(go())
+  expect_error(go(residual_variance = matrix(c(1, 0.2, 0.5, 1), 2)), "symmetric")
+  expect_error(go(covariances = matrix(c(0.3, 0.4, 0.4, 0.3), 2)), "positive definite")
+  expect_error(go(residual_variance = 1), "1 x 1")
+  expect_error(go(residual_variance = c(1, 1)), "square matrix")
+  # direct + maternal: 4 x 4 for 2 traits is fine (a multiple of n_traits)
+  expect_silent(go(covariances = diag(c(0.3, 0.3, 0.1, 0.1))))
+  expect_error(go(covariances = diag(3)), "multiple of 2")
+  expect_error(go(traits = 3, residual_variance = 1, covariances = 0.3, random = NULL, pedigree_file = NULL,
+                  snp_file = "geno.txt"), "'snp_file' needs the animal effect")
+})

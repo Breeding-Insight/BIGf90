@@ -46,7 +46,7 @@
 #'   built-ins (allele code 0 when \code{alleles_per_locus = 2}, and NA); these
 #'   are written as \code{missing_code}. Defaults to NA.
 #' @param missing_code code written for missing genotypes. Defaults to 5 (BLUPf90).
-#' @param id_width fixed width for the left-justified ID field. Defaults to the
+#' @param id_width fixed width for the left-justified ID field; it must exceed the longest ID. Defaults to the
 #'   longest ID + 1, so every row's dosage string starts at the same column.
 #' @param overwrite logical; if FALSE (default) the function stops when \code{file}
 #'   (or the marker map) already exists.
@@ -102,6 +102,10 @@ write_geno <- function(file = NULL,
     stop(paste0("The ped has only ", ncol(raw), " column(s); expected more than ",
                 n_lead_cols, " (n_lead_cols) leading columns plus the genotypes."))
   ids <- raw[[id_col]]
+  dup <- unique(ids[duplicated(ids)])                       # WG-4: one genotype line per animal
+  if(length(dup))
+    stop(length(dup), " animal ID(s) appear more than once in ", ped, ": ",
+         paste(utils::head(dup, 5), collapse = ", "), if(length(dup) > 5) ", ..." else "", ".")
   g   <- as.matrix(raw[, (n_lead_cols + 1):ncol(raw), drop = FALSE])
   miss_set <- as.character(missing)
   in_set <- function(m, s) matrix(m %in% s, nrow(m), ncol(m))
@@ -166,6 +170,9 @@ write_geno <- function(file = NULL,
   }
   geno_str <- apply(geno, 1, paste0, collapse = "")
   if(is.null(id_width)) id_width <- max(nchar(ids)) + 1
+  if(id_width <= max(nchar(ids)))                           # WG-5: formatC() does not truncate, so a short
+    stop("'id_width' (", id_width, ") must be larger than the longest ID (", max(nchar(ids)),   # width shifts the genotypes
+         " characters), so that every genotype string starts in the same column.")
   lines <- paste0(formatC(ids, flag = "-", width = id_width), geno_str)
   base::writeLines(lines, con = file)
   message("write_geno: wrote ", length(ids), " animals x ", n_snp,

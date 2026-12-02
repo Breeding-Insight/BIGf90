@@ -58,7 +58,7 @@ are written as \code{missing_code}. Defaults to NA.}
 
 \item{missing_code}{code written for missing genotypes. Defaults to 5 (BLUPf90).}
 
-\item{id_width}{fixed width for the left-justified ID field. Defaults to the
+\item{id_width}{fixed width for the left-justified ID field; it must exceed the longest ID. Defaults to the
 longest ID + 1, so every row's dosage string starts at the same column.}
 
 \item{overwrite}{logical; if FALSE (default) the function stops when \code{file}

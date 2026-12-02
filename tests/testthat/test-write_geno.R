@@ -132,3 +132,18 @@ test_that("the default map_out never overwrites the genotype file (WG-2)", {
   expect_error(suppressMessages(write_geno(ped = ped, file = file.path(d, "g2"), map = map,
                                            map_out = file.path(d, "geno.mapout"))), "already exists")
 })
+
+test_that("duplicate IDs and an id_width shorter than an ID are refused (WG-4, WG-5)", {
+  d <- tempfile(); dir.create(d)
+  ped <- file.path(d, "x.ped")
+  writeLines(c("f a1 0 0 0 -9 1 2 2 2", "f animal_long 0 0 0 -9 1 1 1 2"), ped)
+  # an ID longer than id_width would push its genotypes two columns to the right of the others
+  expect_error(suppressMessages(write_geno(file = file.path(d, "g.txt"), ped = ped, id_width = 5)),
+               "must be larger than the longest ID")
+  expect_false(file.exists(file.path(d, "g.txt")))
+  suppressMessages(write_geno(file = file.path(d, "g.txt"), ped = ped, id_width = 14))
+  g <- readLines(file.path(d, "g.txt"))
+  expect_identical(unique(regexpr("[0-9]+$", g)), 15L)         # genotypes start in the same column
+  writeLines(c("f a1 0 0 0 -9 1 2 2 2", "f a1 0 0 0 -9 1 1 1 2"), ped)
+  expect_error(suppressMessages(write_geno(file = file.path(d, "g2.txt"), ped = ped)), "a1")
+})
