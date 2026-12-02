@@ -4,19 +4,23 @@
 #' \code{\link{run_postgibbs}} using the \pkg{coda} package. It returns a
 #' per-parameter convergence table, an overall pass/fail flag, a ready-to-use set
 #' of re-run settings for \code{\link{run_gibbs}}, and the heritability posterior
-#' with a 95\% HPD interval.
+#' with a 95% HPD interval.
 #'
 #' It builds a \code{coda} mcmc object from the sampled (co)variance components
 #' (and, when the genetic effect is identified via random_effect, the derived
-#' heritability). For each parameter it reports the posterior mean, SD and median,
-#' the 95\% HPD interval, the effective sample size (ESS), the Geweke z and the
+#' heritability, computed as in \code{\link{calc_h2}}: one per trait, with covariances
+#' between traits left out of the phenotypic variance). Parameters are named from the
+#' descriptors in \code{gibbs_samples}: \code{var_eff<k>}, \code{cov_<k>_<l>} and
+#' \code{residual_var}, with a trait suffix (\code{_t1}, \code{_t1_t2}) in multiple-trait
+#' models. For each parameter it reports the posterior mean, SD and median,
+#' the 95% HPD interval, the effective sample size (ESS), the Geweke z and the
 #' Raftery-Lewis dependence factor (computed on the stored samples, so it does not depend on the
 #' storage interval), and a \code{status} of "converged",
 #' "borderline" or "failed". A \code{warning} is emitted if any parameter has not
 #' converged. It also returns suggested \code{run_gibbs()} settings: burn-in and length from the
 #' Raftery-Lewis diagnostic and the effective sample size (in sampler rounds), and a storage interval
 #' from the lag at which the autocorrelation drops below 0.1; and the heritability
-#' posterior with a 95\% HPD interval.
+#' posterior with a 95% HPD interval.
 #'
 #' By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 #' postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
@@ -31,8 +35,12 @@
 #'   labelling / heritability (diagnostics still run on the raw components).
 #' @param source which sample file to read: "gibbs" (default, gibbsf90+
 #'   \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).
-#' @param genetic_col for \code{source = "postgibbs"} only (no effect labels in that
-#'   file): which variance column is the genetic one. Defaults to 1.
+#' @param genetic_col for \code{source = "postgibbs"} only, and only when gibbs_samples is not
+#'   in \code{input_files_dir}: which column is the genetic variance (default 1). With
+#'   gibbs_samples present the columns are labelled from its parameter descriptors.
+#' @param cov_weight weight of the covariances between different random effects of a trait
+#'   in the phenotypic variance used for heritability; default 1 (Willham 1972). See
+#'   \code{\link{calc_h2}}, which uses the same calculation.
 #' @param output_dir directory for the PDF and text outputs. NULL uses
 #'   \code{input_files_dir}.
 #' @param separate_plots logical (default FALSE); if TRUE, also write each diagnostic set
@@ -46,13 +54,14 @@
 #'   mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
 #'   \code{converged} (overall logical), \code{suggested} (a list of run_gibbs
 #'   gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (mean,
-#'   median, 95\% HPD, MCSE, SD; or NULL), the raw \code{mcmc} object, the
+#'   median, 95% HPD, MCSE, SD; or NULL; for a multiple-trait model a list of these,
+#'   one per trait, named trait1, trait2, ...), the raw \code{mcmc} object, the
 #'   \code{effective_size} / \code{geweke} / \code{raftery} diagnostics, the
 #'   \code{stats_file} / \code{plot_file} paths, and \code{plot_files} (the per-set
 #'   plot paths when \code{separate_plots = TRUE}, otherwise empty).
 #' @references Vallejo RL et al. (2024) Aquaculture 586:740819. Plummer M et al.
 #'   (2006) CODA: convergence diagnosis and output analysis for MCMC. R News 6:7-11.
-#'   Geweke J (1992). Raftery AE, Lewis SM (1992).
+#'   Geweke J (1992). Raftery AE, Lewis SM (1992). Willham RL (1972) J Anim Sci 35:1288-1293.
 #' @examples
 #' \dontrun{
 #' # after run_gibbs(...) [and optionally run_postgibbs(...)]:
@@ -65,6 +74,7 @@ mcmc_diagnostics <- function(input_files_dir = ".",
                              random_effect = NULL,
                              source = c("gibbs", "postgibbs"),
                              genetic_col = 1,
+                             cov_weight = 1,
                              output_dir = NULL,
                              separate_plots = FALSE,
                              plot_format = c("pdf", "png"),
@@ -78,26 +88,35 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   ess_min <- 100
   
   ## ---- read samples --------------------------------------------------------
+  # Columns are named from the parameter descriptors (U-7, U-8). postgibbs_samples has no labels of its
+  # own; its columns follow gibbs_samples, so the descriptors come from that file in the same folder.
   if (source == "gibbs") {
     g <- .read_gibbs_matrix(file.path(input_files_dir, "gibbs_samples"))
-    V <- g$values
-    if (!is.null(random_effect)) {
-      gi <- which(vapply(g$desc, function(d)
-        length(d) >= 3 && !is.na(d[2]) && d[2] > 0 && d[2] == d[3] && d[2] == random_effect, logical(1)))
-      if (length(gi)) colnames(V)[gi[1]] <- "genetic_var"
-    }
   } else {
     g <- .read_postgibbs_matrix(file.path(input_files_dir, "postgibbs_samples"))
-    V <- g$values
-    if (genetic_col >= 1 && genetic_col <= ncol(V)) colnames(V)[genetic_col] <- "genetic_var"
+    if (is.null(g$desc))
+      warning("gibbs_samples is not in ", input_files_dir, ", so the postgibbs_samples columns cannot be ",
+              "labelled; column ", genetic_col, " is taken as the genetic variance and heritability is not ",
+              "computed. Use source = \"gibbs\" or keep gibbs_samples next to postgibbs_samples.", call. = FALSE)
   }
+  V <- g$values; desc <- g$desc
   rounds <- g$rounds
   if (nrow(V) < 10) stop("Too few samples (", nrow(V), ") for diagnostics.")
-  
+
   ## ---- derived heritability + drop constant columns ------------------------
-  is_var <- grepl("var", colnames(V)) & !grepl("^cov", colnames(V))
-  if ("genetic_var" %in% colnames(V) && sum(is_var) >= 2)
-    V <- cbind(V, heritability = V[, "genetic_var"] / rowSums(V[, is_var, drop = FALSE]))
+  # Same calculation as calc_h2() (MD-3): sigma2_p = variances of every random effect and the residual of
+  # the trait + cov_weight x covariances between different random effects of the trait; one h2 per trait.
+  if (!is.null(random_effect)) {
+    if (!is.null(desc)) {
+      h  <- .h2_from_vc(V, desc, random_effect, cov_weight)
+      nt <- ncol(h$h2)
+      gi <- which(desc$eff1 == random_effect & desc$eff2 == random_effect & desc$trt1 == desc$trt2)
+      gi <- gi[!duplicated(desc$trt1[gi])]
+      colnames(V)[gi] <- if (nt == 1) "genetic_var" else paste0("genetic_var_t", desc$trt1[gi])
+      hc <- h$h2; colnames(hc) <- if (nt == 1) "heritability" else sub("^trait", "heritability_t", colnames(hc))
+      V  <- cbind(V, hc)
+    } else if (genetic_col >= 1 && genetic_col <= ncol(V)) colnames(V)[genetic_col] <- "genetic_var"
+  }
   const <- apply(V, 2, function(z) !is.finite(stats::sd(z)) || stats::sd(z) == 0)
   if (any(const)) {
     if (verbose) base::message("mcmc_diagnostics: dropping constant parameter(s): ",
@@ -175,10 +194,13 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   
   ## ---- heritability posterior with a 95% HPD interval ----------------------
   heritability <- NULL
-  if ("heritability" %in% nm)
-    heritability <- list(mean = st["heritability", "Mean"], median = qt["heritability", "50%"],
-                         hpd_low = hpd["heritability", 1], hpd_high = hpd["heritability", 2],
-                         mcse = st["heritability", "Time-series SE"], sd = st["heritability", "SD"])
+  h_of <- function(p) list(mean = st[p, "Mean"], median = qt[p, "50%"],
+                           hpd_low = hpd[p, 1], hpd_high = hpd[p, 2],
+                           mcse = st[p, "Time-series SE"], sd = st[p, "SD"])
+  h_cols <- grep("^heritability", nm, value = TRUE)
+  if (identical(h_cols, "heritability")) heritability <- h_of("heritability")
+  else if (length(h_cols)) heritability <- stats::setNames(lapply(h_cols, h_of),
+                                                           sub("^heritability_t", "trait", h_cols))
   
   if (!converged)
     warning("MCMC not converged for: ",
@@ -204,11 +226,15 @@ mcmc_diagnostics <- function(input_files_dir = ".",
     writeLines(c("", "== Suggested run_gibbs() settings ==",
                  sprintf("gibbs_iter = %d ; gibbs_burn = %d ; gibbs_keep = %d",
                          suggested$gibbs_iter, suggested$gibbs_burn, suggested$gibbs_keep)), con)
-  if (!is.null(heritability))
-    writeLines(c("", "== Heritability ==",
-                 sprintf("mean = %.4f ; median = %.4f ; 95%% HPD = [%.4f, %.4f]",
-                         heritability$mean, heritability$median,
-                         heritability$hpd_low, heritability$hpd_high)), con)
+  if (!is.null(heritability)) {
+    h_list <- if (identical(h_cols, "heritability")) list(heritability) else heritability
+    writeLines(c("", "== Heritability ==", vapply(seq_along(h_list), function(i) {
+      x <- h_list[[i]]
+      sprintf("%smean = %.4f ; median = %.4f ; 95%% HPD = [%.4f, %.4f]",
+              if (length(h_list) > 1) paste0(names(h_list)[i], ": ") else "",
+              x$mean, x$median, x$hpd_low, x$hpd_high)
+    }, character(1))), con)
+  }
   close(con)
   
   ## ---- diagnostic plots ----------------------------------------------------

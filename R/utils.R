@@ -234,40 +234,209 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
   if(length(pass)) p[max(pass)] else NA_real_
 }
 
+## ---------------------------------------------------------------------------
+## (Co)variance components and heritability (shared by calc_h2, mcmc_diagnostics
+## and run_cva; review findings CH-1, CH-2, CH-5, MD-3, U-7, U-8)
+## ---------------------------------------------------------------------------
+
+# Parameter descriptors of a gibbsf90+ 'gibbs_samples' file: one row per (co)variance
+# parameter, in file order, giving the two effects (0 = residual) and the two traits it
+# refers to. Header layout: line 1 = "<code> <n_params> ..."; then n_params lines
+# "pos eff1 eff2 trt1 trt2".
+.read_gibbs_desc <- function(path) {
+  if(!file.exists(path)) stop("Gibbs sample file not found: ", path)
+  hdr <- suppressWarnings(as.integer(strsplit(trimws(readLines(path, n = 1)), "\\s+")[[1]]))
+  np  <- hdr[2]
+  if(is.na(np) || np < 1) stop("Could not read the parameter count from ", path, ".")
+  d <- readLines(path, n = 1 + np)[-1]
+  m <- do.call(rbind, lapply(strsplit(trimws(d), "\\s+"),
+                             function(x) suppressWarnings(as.integer(x))[1:5]))
+  if(length(d) != np || anyNA(m))
+    stop("Could not read the parameter descriptors (pos eff1 eff2 trt1 trt2) from ", path, ".")
+  data.frame(eff1 = m[, 2], eff2 = m[, 3], trt1 = m[, 4], trt2 = m[, 5])
+}
+
+# Column names for (co)variance parameters, from their descriptors. With one trait the
+# names are the same as in earlier versions (var_eff<k>, cov_<k>_<l>, residual_var). With
+# several traits each name carries its traits (var_eff2_t1, cov_eff2_t1_t2, cov_2_3_t1_t2,
+# residual_var_t2, residual_cov_t1_t2), so a between-trait covariance is never named as a
+# variance (U-7).
+.vc_names <- function(desc) {
+  multi <- any(c(desc$trt1, desc$trt2) != 1)
+  tt <- function(...) if(multi) paste0("_t", c(...), collapse = "") else ""
+  nm <- vapply(seq_len(nrow(desc)), function(i) {
+    e1 <- desc$eff1[i]; e2 <- desc$eff2[i]; t1 <- desc$trt1[i]; t2 <- desc$trt2[i]
+    if(e1 == 0 && e2 == 0) {
+      if(t1 == t2) paste0("residual_var", tt(t1)) else paste0("residual_cov_t", t1, "_t", t2)
+    } else if(e1 == e2) {
+      if(t1 == t2) paste0("var_eff", e1, tt(t1)) else paste0("cov_eff", e1, "_t", t1, "_t", t2)
+    } else paste0("cov_", e1, "_", e2, tt(t1, t2))
+  }, character(1))
+  make.unique(nm)
+}
+
+# Indices of the parameters to keep when a symmetric element is stored twice:
+# (eff1, trt1, eff2, trt2) and (eff2, trt2, eff1, trt1) are the same (co)variance.
+.vc_unique <- function(desc) {
+  a <- paste(desc$eff1, desc$trt1); b <- paste(desc$eff2, desc$trt2)
+  which(!duplicated(ifelse(a <= b, paste(a, b, sep = "|"), paste(b, a, sep = "|"))))
+}
+
+# Heritability of every trait from (co)variance components and their descriptors.
+# 'vals' has one row per Gibbs sample (or one row of posterior means or prior values)
+# and one column per descriptor row. For trait t:
+#   sigma2_a = variance of 'random_effect' for trait t
+#   sigma2_p = variances of every random effect and of the residual for trait t
+#              + cov_weight x covariances between different random effects of trait t
+# Covariances between traits never enter (CH-5, MD-3). With cov_weight = 1 this is
+# Willham's (1972) phenotypic variance of a direct-maternal model,
+# sigma2_a + sigma2_m + sigma_am + sigma2_e: an animal and its dam are related by 1/2 and
+# the direct-maternal covariance enters twice (CH-1). Returns matrices with one row per row
+# of 'vals' and one column per trait: h2, sigma_a, sigma_e, sigma_p.
+.h2_from_vc <- function(vals, desc, random_effect, cov_weight = 1) {
+  vals <- as.matrix(vals)
+  if(ncol(vals) != nrow(desc))
+    stop("Found ", ncol(vals), " (co)variance values but ", nrow(desc), " parameter descriptors.")
+  if(!is.numeric(cov_weight) || length(cov_weight) != 1 || !is.finite(cov_weight))
+    stop("'cov_weight' must be a single number.")
+  keep <- .vc_unique(desc)
+  vals <- vals[, keep, drop = FALSE]; desc <- desc[keep, , drop = FALSE]
+  traits <- sort(unique(c(desc$trt1, desc$trt2)))
+  res <- list(h2 = NULL, sigma_a = NULL, sigma_e = NULL, sigma_p = NULL)
+  for(t in traits) {
+    in_t   <- desc$trt1 == t & desc$trt2 == t
+    is_var <- in_t & desc$eff1 == desc$eff2
+    is_cov <- in_t & desc$eff1 != desc$eff2 & desc$eff1 > 0 & desc$eff2 > 0
+    gen    <- which(is_var & desc$eff1 == random_effect)
+    resid  <- which(is_var & desc$eff1 == 0)
+    if(length(gen) == 0)
+      stop("No variance for effect ", random_effect,
+           if(length(traits) > 1) paste0(" and trait ", t) else "",
+           ". Check 'random_effect' (the effect number of the animal effect).")
+    s_p <- rowSums(vals[, is_var, drop = FALSE]) + cov_weight * rowSums(vals[, is_cov, drop = FALSE])
+    res$sigma_a <- cbind(res$sigma_a, vals[, gen[1]])
+    res$sigma_e <- cbind(res$sigma_e, if(length(resid)) vals[, resid[1]] else NA_real_)
+    res$sigma_p <- cbind(res$sigma_p, s_p)
+    res$h2      <- cbind(res$h2, vals[, gen[1]] / s_p)
+  }
+  lapply(res, function(m) { m <- as.matrix(m); dimnames(m) <- list(NULL, paste0("trait", traits)); m })
+}
+
+# 95% highest posterior density interval, computed as coda::HPDinterval() does.
+.hpd <- function(x, prob = 0.95) {
+  x <- sort(x[is.finite(x)]); n <- length(x)
+  if(n < 2) return(c(NA_real_, NA_real_))
+  gap <- max(1, min(n - 1, round(n * prob)))
+  i <- which.min(x[seq_len(n - gap) + gap] - x[seq_len(n - gap)])
+  c(x[i], x[i + gap])
+}
+
+# Descriptors and values of (co)variance matrices printed as square blocks
+# (postgibbsf90 'postmean', renf90.par). 'blocks' is a list of list(effects = effect
+# numbers, 0 for the residual; values = the matrix, row by row). Within a block BLUPF90
+# orders the matrix by effect, then by trait within effect, so element i is effect
+# effects[(i - 1) %/% nt + 1] and trait (i - 1) %% nt + 1, with nt = size / number of
+# effects. Returns the upper triangle as one row of values plus descriptors.
+.vc_from_blocks <- function(blocks, where) {
+  desc <- list(); vals <- numeric(0)
+  for(b in blocks) {
+    k  <- round(sqrt(length(b$values)))
+    ne <- length(b$effects)
+    if(k < 1 || k * k != length(b$values) || k %% ne != 0)
+      stop("Unexpected (co)variance matrix for effect(s) ", paste(b$effects, collapse = " "),
+           " in ", where, ": ", length(b$values), " values.")
+    nt <- k %/% ne
+    M  <- matrix(b$values, k, k, byrow = TRUE)
+    for(i in seq_len(k)) for(j in i:k) {
+      desc[[length(desc) + 1]] <- c(b$effects[(i - 1) %/% nt + 1], b$effects[(j - 1) %/% nt + 1],
+                                    (i - 1) %% nt + 1, (j - 1) %% nt + 1)
+      vals <- c(vals, M[i, j])
+    }
+  }
+  if(!length(desc)) stop("No (co)variance components found in ", where, ".")
+  desc <- as.data.frame(do.call(rbind, desc))
+  names(desc) <- c("eff1", "eff2", "trt1", "trt2")
+  list(values = matrix(vals, nrow = 1, dimnames = list(NULL, .vc_names(desc))), desc = desc)
+}
+
+# Posterior means from a postgibbsf90 'postmean' file: blocks headed
+# "G matrix for effect = <effect number(s)>" and "R matrix", each followed by its square
+# matrix. Correlated effects ("= 3 4") are parsed as integers (CH-2).
+.read_postmean_vc <- function(path) {
+  if(!file.exists(path)) stop("Posterior-mean file not found: ", path)
+  blocks <- list(); cur <- 0L
+  for(ln in readLines(path)) {
+    if(grepl("G matrix for effect", ln)) {
+      eff <- suppressWarnings(as.integer(strsplit(trimws(sub(".*=", "", ln)), "\\s+")[[1]]))
+      if(!length(eff) || anyNA(eff)) stop("Could not read the effect number(s) in '", trimws(ln), "' in ", path, ".")
+      blocks[[length(blocks) + 1]] <- list(effects = eff, values = numeric(0)); cur <- length(blocks)
+    } else if(grepl("R matrix", ln, ignore.case = TRUE)) {
+      blocks[[length(blocks) + 1]] <- list(effects = 0L, values = numeric(0)); cur <- length(blocks)
+    } else if(cur > 0) {
+      v <- suppressWarnings(as.numeric(strsplit(trimws(ln), "\\s+")[[1]]))
+      blocks[[cur]]$values <- c(blocks[[cur]]$values, v[!is.na(v)])
+    }
+  }
+  if(!length(blocks))
+    stop("Could not parse any variance components from ", path,
+         " (it may be empty if postgibbsf90 failed). Set from_postmean = FALSE to read the Gibbs samples.")
+  .vc_from_blocks(blocks, path)
+}
+
+# Starting (co)variances in a renf90.par: the (CO)VARIANCES of every RANDOM_GROUP and the
+# RANDOM_RESIDUAL VALUES.
+.read_par_vc <- function(par_lines) {
+  num_after <- function(i) {
+    v <- numeric(0); j <- i + 1
+    while(j <= length(par_lines)) {
+      x <- suppressWarnings(as.numeric(strsplit(trimws(par_lines[j]), "\\s+")[[1]]))
+      if(!length(x) || anyNA(x)) break
+      v <- c(v, x); j <- j + 1
+    }
+    v
+  }
+  rg  <- grep("^\\s*RANDOM_GROUP\\s*$", par_lines)
+  cv  <- grep("^\\s*\\(CO\\)VARIANCES\\s*$", par_lines)
+  res <- grep("^\\s*RANDOM_RESIDUAL", par_lines)
+  if(!length(res)) stop("No RANDOM_RESIDUAL in renf90.par.")
+  blocks <- lapply(rg, function(i) {
+    eff <- suppressWarnings(as.integer(strsplit(trimws(par_lines[i + 1]), "\\s+")[[1]]))
+    ci  <- cv[cv > i][1]
+    if(anyNA(eff) || is.na(ci)) stop("Could not read RANDOM_GROUP at line ", i, " of renf90.par.")
+    list(effects = eff, values = num_after(ci))
+  })
+  .vc_from_blocks(c(blocks, list(list(effects = 0L, values = num_after(res[1])))), "renf90.par")
+}
+
 # Read a gibbsf90+ 'gibbs_samples' file into a matrix of (co)variance-component
 # samples. Layout: line 1 = "<code> <n_params> ..."; the next n_params lines are
 # descriptors "pos eff1 eff2 trt1 trt2"; then per stored sample a PAIR of lines
 # (a "round n_params" line followed by the n_params values). Returns the value
-# matrix (named by effect), the round numbers, and the raw descriptors.
+# matrix (columns named from the descriptors, see .vc_names), the round numbers, and the
+# descriptors (data frame eff1, eff2, trt1, trt2).
 .read_gibbs_matrix <- function(path) {
-  if(!file.exists(path)) stop("Gibbs sample file not found: ", path)
+  desc  <- .read_gibbs_desc(path)
+  np    <- nrow(desc)
   lines <- readLines(path)
-  if(length(lines) < 5) stop("Gibbs sample file '", path, "' has no samples.")
-  hdr <- suppressWarnings(as.integer(strsplit(trimws(lines[1]), "\\s+")[[1]]))
-  np  <- hdr[2]
-  if(is.na(np) || np < 1) stop("Could not read the parameter count from ", path, ".")
-  desc <- lapply(lines[2:(1 + np)], function(x) suppressWarnings(as.integer(strsplit(trimws(x), "\\s+")[[1]])))
-  body <- lines[-(1:(1 + np))]
+  body  <- lines[-(1:(1 + np))]
+  if(length(body) < 2) stop("Gibbs sample file '", path, "' has no samples.")
   round_lines <- body[seq(1, length(body), by = 2)]
   val_lines   <- body[seq(2, length(body), by = 2)]
   n <- min(length(round_lines), length(val_lines))
   rounds <- suppressWarnings(as.integer(sub("\\s.*", "", trimws(round_lines[seq_len(n)]))))
   vals <- do.call(rbind, lapply(strsplit(trimws(val_lines[seq_len(n)]), "\\s+"),
-                                function(x) suppressWarnings(as.numeric(x))))
-  nm <- vapply(desc, function(d) {
-    if(length(d) >= 3 && !is.na(d[2]) && d[2] > 0 && d[2] == d[3]) paste0("var_eff", d[2])
-    else if(length(d) >= 2 && !is.na(d[2]) && d[2] == 0)          "residual_var"
-    else if(length(d) >= 3 && d[2] != d[3])                       paste0("cov_", d[2], "_", d[3])
-    else                                                          "param"
-  }, character(1))
-  colnames(vals) <- make.unique(nm[seq_len(ncol(vals))])
+                                function(x) suppressWarnings(as.numeric(x))[seq_len(np)]))
+  colnames(vals) <- .vc_names(desc)
   ok <- stats::complete.cases(vals) & is.finite(rounds)
   list(values = vals[ok, , drop = FALSE], rounds = rounds[ok], desc = desc)
 }
 
 # Read a postgibbsf90 'postgibbs_samples' file (tabular: sample#, iteration#,
 # n_params, then the n_params (co)variance components) into a value matrix + rounds.
-.read_postgibbs_matrix <- function(path) {
+# The file has no labels; its columns are the parameters of gibbs_samples in the same
+# order, so they are named from that file's descriptors when it is in the same folder
+# (U-8). Without it the columns are var_1, var_2, ... and desc is NULL.
+.read_postgibbs_matrix <- function(path, gibbs_samples = file.path(dirname(path), "gibbs_samples")) {
   if(!file.exists(path)) stop("postgibbs_samples file not found: ", path)
   if(length(readLines(path, n = 1)) == 0)
     stop("postgibbs_samples is empty at ", path,
@@ -276,10 +445,11 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
   np  <- suppressWarnings(as.integer(tab[1, 3]))
   if(is.na(np) || np < 1 || ncol(tab) < 3 + np)
     stop("Unexpected postgibbs_samples layout in ", path, " (use source = \"gibbs\").")
-  vc <- as.matrix(tab[, 4:(3 + np), drop = FALSE])
-  colnames(vc) <- paste0("var_", seq_len(ncol(vc)))
-  colnames(vc)[ncol(vc)] <- "residual_var"          # BLUPf90 writes the residual last
-  list(values = vc, rounds = tab[[2]], desc = NULL)
+  vc   <- as.matrix(tab[, 4:(3 + np), drop = FALSE])
+  desc <- if(file.exists(gibbs_samples)) tryCatch(.read_gibbs_desc(gibbs_samples), error = function(e) NULL)
+  if(!is.null(desc) && nrow(desc) != np) desc <- NULL
+  colnames(vc) <- if(is.null(desc)) paste0("var_", seq_len(np)) else .vc_names(desc)
+  list(values = vc, rounds = tab[[2]], desc = desc)
 }
 
 # Build the named list of Manhattan reference-line heights from 'threshold'.

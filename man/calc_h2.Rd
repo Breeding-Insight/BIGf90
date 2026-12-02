@@ -10,6 +10,7 @@ calc_h2(
   from_postmean = TRUE,
   postmean_file = "postmean",
   samples_file = "gibbs_samples",
+  cov_weight = 1,
   verbose = TRUE
 )
 }
@@ -26,12 +27,20 @@ means (postmean), if FALSE read the gibbsf90+ samples (gibbs_samples) directly.}
 
 \item{samples_file}{name of the Gibbs sample file. Defaults to "gibbs_samples".}
 
+\item{cov_weight}{weight of the covariances between different random effects of a trait
+in \eqn{\sigma^2_p}. Default 1 (Willham 1972, direct-maternal models: the animal and its
+dam are related by 1/2 and the covariance enters twice). Set it to 2 if the correlated
+effects of a record belong to the same animal, or to 0 to leave covariances out.}
+
 \item{verbose}{logical; if TRUE prints the variance components and h2.}
 }
 \value{
-(invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2, only when
-reading samples; NA otherwise), \code{sigma_a}, \code{sigma_e}, \code{sigma_p} and
-\code{n_samples}.
+(invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2),
+\code{h2_median}, \code{h2_hpd_low} and \code{h2_hpd_high} (95\% highest posterior
+density interval) -- these four only when reading samples, NA otherwise --
+\code{sigma_a}, \code{sigma_e}, \code{sigma_p} and \code{n_samples}. For a
+multiple-trait model each element except \code{n_samples} is a vector named
+\code{trait1}, \code{trait2}, ...
 }
 \description{
 Computes narrow-sense heritability from a Gibbs variance component run. By default it
@@ -40,9 +49,19 @@ reads the posterior-mean variance components from postgibbsf90's \code{postmean}
 raw variance-component samples written by gibbsf90+ (\code{gibbs_samples},
 \code{\link{run_gibbs}}) and returns the posterior mean of the per-sample heritability
 -- which also avoids postgibbsf90's convergence-diagnostic step, that can crash on some
-chains and leave \code{postmean} empty. Heritability is \eqn{h^2 = \sigma^2_a /
-\sigma^2_p}, with \eqn{\sigma^2_a} the additive genetic variance of the animal effect
-and \eqn{\sigma^2_p} the sum of all variance components. This is for single-trait models.
+chains and leave \code{postmean} empty.
+}
+\details{
+Heritability is \eqn{h^2 = \sigma^2_a / \sigma^2_p}, with \eqn{\sigma^2_a} the additive
+genetic variance of the animal effect. The phenotypic variance \eqn{\sigma^2_p} of a trait
+is the sum of the variances of every random effect and of the residual for that trait,
+plus \code{cov_weight} times the covariances between different random effects of that
+trait. Covariances between traits never enter. With the default \code{cov_weight = 1} this
+is Willham's (1972) phenotypic variance of a direct-maternal model,
+\eqn{\sigma^2_a + \sigma^2_m + \sigma_{am} + \sigma^2_e}; in models without correlated
+random effects (for example animal + permanent environment) there are no such
+covariances. Both sources (postmean and samples) use the same calculation, and so does
+\code{\link{mcmc_diagnostics}}. Multiple-trait models give one heritability per trait.
 }
 \examples{
 \dontrun{
@@ -52,4 +71,8 @@ h <- calc_h2(random_effect = 3, input_files_dir = "renumbered",
              from_postmean = FALSE)                                        # from the samples
 }
 
+}
+\references{
+Willham RL (1972) The role of maternal effects in animal breeding: III.
+Biometrical aspects of maternal effects in animals. J Anim Sci 35:1288-1293.
 }

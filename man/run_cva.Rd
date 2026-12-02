@@ -11,6 +11,7 @@ run_cva(
   num_runs = NULL,
   num_folds = NULL,
   multivariate = 1,
+  mask_traits = c("all", "target"),
   ystar_value_cols = NULL,
   path_2_execs = ".",
   input_files_dir = ".",
@@ -35,6 +36,9 @@ run_cva(
 
 \item{multivariate}{number of traits in the model. Default 1 = single-trait CVA (unchanged). A value greater
 than 1 validates each of the traits in turn within the multi-trait model and reports results per trait.}
+
+\item{mask_traits}{multi-trait only: "all" (default) masks every trait of the validation animals; "target" masks
+only the trait being validated (the animal's other traits stay observed).}
 
 \item{ystar_value_cols}{optional integer vector giving, for each trait, the column of \code{yhat_residual} that
 holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is in column \code{t + 1}
@@ -64,10 +68,18 @@ This function runs a K-fold cross-validation analysis (CVA) using blupf90 module
 This function sets up and runs a K-fold cross-validation analysis (CVA) using blupf90+ and predictf90.
 The function run_renumf90 needs to be used beforehand to process a .par file created by the user.
 Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, and bias as the regression of y* on the ebvs.
+Folds are drawn over animals, not records: all records of an animal are masked together and each animal is
+validated once per run. For each trait, the validation animals of a fold are those of its animals that have an
+observed record for that trait; records that are missing in the data are never scored, and their y* are discarded.
+y* is the phenotype corrected for the fixed effects only: predictf90 keeps the animal effect and every other
+random effect in the model (e.g. permanent environment) in y*, so that the phenotypic variance of y* matches the
+h2 used as divisor (h2 = additive variance / phenotypic variance, computed as in \code{\link{calc_h2}}). In maternal models the dam's
+maternal effects therefore remain in y*.
 For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
-the full multi-trait model (only that trait's phenotype is masked in the test fold, the others stay observed),
-and predictive ability / bias / accuracy are reported per trait. \code{multivariate = 1} (the default) is the
-single-trait analysis and behaves exactly as before.
+the full multi-trait model and predictive ability / bias / accuracy are reported per trait. By default
+(\code{mask_traits = "all"}) all traits of the validation animals are masked, as for selection candidates without
+records. With \code{mask_traits = "target"} only the validated trait is masked; the animal's other records then
+inform its EBV, and with correlated residuals the y*-based accuracy is overstated.
 }
 \examples{
 ## CVA with 5 independent runs dividing the data into 10 folds.

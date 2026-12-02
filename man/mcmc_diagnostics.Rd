@@ -9,6 +9,7 @@ mcmc_diagnostics(
   random_effect = NULL,
   source = c("gibbs", "postgibbs"),
   genetic_col = 1,
+  cov_weight = 1,
   output_dir = NULL,
   separate_plots = FALSE,
   plot_format = c("pdf", "png"),
@@ -25,8 +26,13 @@ labelling / heritability (diagnostics still run on the raw components).}
 \item{source}{which sample file to read: "gibbs" (default, gibbsf90+
 \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).}
 
-\item{genetic_col}{for \code{source = "postgibbs"} only (no effect labels in that
-file): which variance column is the genetic one. Defaults to 1.}
+\item{genetic_col}{for \code{source = "postgibbs"} only, and only when gibbs_samples is not
+in \code{input_files_dir}: which column is the genetic variance (default 1). With
+gibbs_samples present the columns are labelled from its parameter descriptors.}
+
+\item{cov_weight}{weight of the covariances between different random effects of a trait
+in the phenotypic variance used for heritability; default 1 (Willham 1972). See
+\code{\link{calc_h2}}, which uses the same calculation.}
 
 \item{output_dir}{directory for the PDF and text outputs. NULL uses
 \code{input_files_dir}.}
@@ -45,7 +51,8 @@ combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
 mean, sd, median, hpd_low, hpd_high, ess, geweke_z, raftery_I, status),
 \code{converged} (overall logical), \code{suggested} (a list of run_gibbs
 gibbs_iter / gibbs_burn / gibbs_keep, or NULL), \code{heritability} (mean,
-median, 95\\% HPD, MCSE, SD; or NULL), the raw \code{mcmc} object, the
+median, 95\% HPD, MCSE, SD; or NULL; for a multiple-trait model a list of these,
+one per trait, named trait1, trait2, ...), the raw \code{mcmc} object, the
 \code{effective_size} / \code{geweke} / \code{raftery} diagnostics, the
 \code{stats_file} / \code{plot_file} paths, and \code{plot_files} (the per-set
 plot paths when \code{separate_plots = TRUE}, otherwise empty).
@@ -55,18 +62,24 @@ Runs post-Gibbs diagnostics on the MCMC samples from \code{\link{run_gibbs}} /
 \code{\link{run_postgibbs}} using the \pkg{coda} package. It returns a
 per-parameter convergence table, an overall pass/fail flag, a ready-to-use set
 of re-run settings for \code{\link{run_gibbs}}, and the heritability posterior
-with a 95\\% HPD interval.
+with a 95\% HPD interval.
 }
 \details{
 It builds a \code{coda} mcmc object from the sampled (co)variance components
 (and, when the genetic effect is identified via random_effect, the derived
-heritability). For each parameter it reports the posterior mean, SD and median,
-the 95\\% HPD interval, the effective sample size (ESS), the Geweke z and the
-Raftery-Lewis dependence factor, and a \code{status} of "converged",
+heritability, computed as in \code{\link{calc_h2}}: one per trait, with covariances
+between traits left out of the phenotypic variance). Parameters are named from the
+descriptors in \code{gibbs_samples}: \code{var_eff<k>}, \code{cov_<k>_<l>} and
+\code{residual_var}, with a trait suffix (\code{_t1}, \code{_t1_t2}) in multiple-trait
+models. For each parameter it reports the posterior mean, SD and median,
+the 95\% HPD interval, the effective sample size (ESS), the Geweke z and the
+Raftery-Lewis dependence factor (computed on the stored samples, so it does not depend on the
+storage interval), and a \code{status} of "converged",
 "borderline" or "failed". A \code{warning} is emitted if any parameter has not
-converged. It also returns suggested \code{run_gibbs()} settings (burn-in, total
-iterations, thinning) from the Raftery-Lewis diagnostic, and the heritability
-posterior with a 95\\% HPD interval.
+converged. It also returns suggested \code{run_gibbs()} settings: burn-in and length from the
+Raftery-Lewis diagnostic and the effective sample size (in sampler rounds), and a storage interval
+from the lag at which the autocorrelation drops below 0.1; and the heritability
+posterior with a 95\% HPD interval.
 
 By default it reads gibbsf90+'s \code{gibbs_samples} (available even when
 postgibbsf90's diagnostic step fails and leaves \code{postgibbs_samples} empty);
@@ -86,5 +99,5 @@ d$converged; d$table; d$suggested        # verdict, table, re-run recipe
 \references{
 Vallejo RL et al. (2024) Aquaculture 586:740819. Plummer M et al.
 (2006) CODA: convergence diagnosis and output analysis for MCMC. R News 6:7-11.
-Geweke J (1992). Raftery AE, Lewis SM (1992).
+Geweke J (1992). Raftery AE, Lewis SM (1992). Willham RL (1972) J Anim Sci 35:1288-1293.
 }

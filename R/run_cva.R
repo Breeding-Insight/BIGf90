@@ -10,7 +10,7 @@
 #' observed record for that trait; records that are missing in the data are never scored, and their y* are discarded.
 #' y* is the phenotype corrected for the fixed effects only: predictf90 keeps the animal effect and every other
 #' random effect in the model (e.g. permanent environment) in y*, so that the phenotypic variance of y* matches the
-#' h2 used as divisor (h2 = additive variance / sum of all variance components). In maternal models the dam's
+#' h2 used as divisor (h2 = additive variance / phenotypic variance, computed as in \code{\link{calc_h2}}). In maternal models the dam's
 #' maternal effects therefore remain in y*.
 #' For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
 #' the full multi-trait model and predictive ability / bias / accuracy are reported per trait. By default
@@ -120,23 +120,17 @@ run_cva <- function(missing_value_code = NULL,
                       base::strsplit(base::trimws(parfile[rg_lines + 1]), "\\s+"))))
   keep_effects   <- base::unique(c(random_effect_col, random_effects[!base::is.na(random_effects)]))
 
-  # Compare the h2 supplied with the h2 implied by the variances in renf90.par (single trait, one effect per
-  # random group): additive variance / (all random-effect variances + residual variance).
+  # Compare the h2 supplied with the h2 implied by the starting variances in renf90.par, computed as in
+  # calc_h2() (one per trait; direct-maternal covariances included as in Willham 1972).
   par_h2 <- tryCatch({
-    if(n_traits != 1 || length(rg_lines) == 0) NULL else {
-      cov_lines <- base::grep("^\\s*\\(CO\\)VARIANCES\\s*$", parfile)
-      grp_eff   <- suppressWarnings(base::as.integer(base::trimws(parfile[rg_lines + 1])))
-      grp_var   <- base::vapply(rg_lines, function(i) base::as.numeric(base::strsplit(base::trimws(
-                     parfile[cov_lines[cov_lines > i][1] + 1]), "\\s+")[[1]][1]), numeric(1))
-      res_var   <- base::as.numeric(base::strsplit(base::trimws(
-                     parfile[base::grep("RANDOM_RESIDUAL", parfile)[1] + 1]), "\\s+")[[1]][1])
-      if(any(base::is.na(grp_eff)) || !(random_effect_col %in% grp_eff)) NULL else
-        grp_var[grp_eff == random_effect_col] / (sum(grp_var) + res_var)
-    }
+    vc <- .read_par_vc(parfile)
+    .h2_from_vc(vc$values, vc$desc, random_effect_col)$h2[1, ]
   }, error = function(e) NULL)
-  if(!is.null(par_h2) && base::length(par_h2) == 1 && is.finite(par_h2) && abs(par_h2 - h2[1]) > 0.02)
-    warning("h2 = ", h2[1], " but the variances in renf90.par imply h2 = ", round(par_h2, 3),
-            " (additive / sum of all variance components). Accuracy is computed with the h2 you supplied.")
+  if(!is.null(par_h2) && base::length(par_h2) == n_traits && all(is.finite(par_h2)) &&
+     any(abs(par_h2 - h2) > 0.02))
+    warning("h2 = ", paste(h2, collapse = ", "), " but the variances in renf90.par imply h2 = ",
+            paste(round(par_h2, 3), collapse = ", "),
+            " (see calc_h2() for the formula). Accuracy is computed with the h2 you supplied.")
 
   snpfile <- grep("SNP_file", parfile)
   if(length(snpfile) != 0) {
