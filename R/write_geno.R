@@ -21,13 +21,19 @@
 #' @param ped path to the PLINK .ped file (no header, whitespace-separated).
 #'   This field should be in quotes "".
 #' @param file path/name of the .geno file to create. This field should be in quotes "".
-#' @param map optional path to the matching PLINK .map file. When given it is used
+#' @param map optional path to the matching PLINK .map file (chromosome, SNP name,
+#'   cM, base-pair position; or chromosome, SNP name, position). When given it is used
 #'   to check that the number of loci equals the number of markers (its number of
 #'   rows) and to write a BLUPf90 marker map (see \code{map_out}).
-#' @param map_out optional path to write a BLUPf90 marker map (snp chr pos), built
-#'   from \code{map}. When \code{map} is provided and \code{map_out} is NULL, the
-#'   map is written automatically to the same path as \code{file} with a .mapout
-#'   extension. Set to NULL explicitly to skip only when \code{map} is also NULL.
+#' @param map_out path for the BLUPf90 marker map built from \code{map}. It has the
+#'   header line \code{SNP_ID CHR POS SNP_NAME} that preGSf90 and postGSf90 require,
+#'   then one line per SNP in genotype-file order: SNP_ID = 1, 2, ..., integer
+#'   chromosome, integer base-pair position and the SNP name. Chromosomes X, Y, XY and
+#'   MT are written as 23, 24, 25 and 26 (PLINK numbering, with a message), and a
+#'   leading "chr" is dropped; any other non-integer chromosome stops with an error.
+#'   NULL (default) writes it next to \code{file}, named after it with a .mapout
+#'   extension (\code{geno.txt} -> \code{geno.mapout}, \code{geno} ->
+#'   \code{geno.mapout}). Ignored when \code{map} is NULL.
 #' @param id_col leading column holding the animal ID. Defaults to 2 (the PLINK IID).
 #' @param n_lead_cols number of non-genotype leading columns before the genotypes.
 #'   Defaults to 6 (the PLINK FID IID PAT MAT SEX PHENOTYPE columns).
@@ -43,15 +49,19 @@
 #' @param id_width fixed width for the left-justified ID field. Defaults to the
 #'   longest ID + 1, so every row's dosage string starts at the same column.
 #' @param overwrite logical; if FALSE (default) the function stops when \code{file}
-#'   already exists.
+#'   (or the marker map) already exists.
 #'
 #' @return (invisibly) a character vector of the animal IDs written, in file order.
+#' @references Masuda Y. Introduction to BLUPF90 suite programs: genomic data files
+#'   (https://masuday.github.io/blupf90_tutorial/genomic_files.html).
 #' @examples
 #' \dontrun{
 #' # PLINK --recode12 ped (6 lead cols, two allele codes per locus, ID in col 2):
 #' write_geno(ped  = "ped012.ped",
 #'            file = "bf90_geno.txt",
 #'            map  = "ped012.map")   # marker map written to bf90_geno.mapout
+#' # then, in the renumf90 parameter file: OPTION SNP_file bf90_geno.txt
+#' #                                       OPTION map_file bf90_geno.mapout
 #' }
 #'
 #' @export
@@ -72,6 +82,16 @@ write_geno <- function(file = NULL,
   if(!base::file.exists(ped)) stop(paste("Input ped file", ped, "was not found."))
   if(!overwrite && base::file.exists(file))
     stop(paste("File", file, "already exists. Set overwrite = TRUE to replace it."))
+  if(!is.null(map)) {
+    # Marker map path: next to 'file', named after it (WG-2). The old sub() on the whole path made
+    # map_out equal to 'file' when it had no extension, so the genotypes overwrote the map.
+    if(is.null(map_out) || isTRUE(map_out))
+      map_out <- paste0(sub("\\.[^./\\\\]*$", "", file), ".mapout")   # extension of the file name only
+    if(normalizePath(map_out, mustWork = FALSE) == normalizePath(file, mustWork = FALSE))
+      stop("'map_out' (", map_out, ") is the same file as 'file'. Give the marker map another name.")
+    if(!overwrite && base::file.exists(map_out))
+      stop(paste("File", map_out, "already exists. Set overwrite = TRUE to replace it."))
+  }
   if(id_col > n_lead_cols)
     stop("'id_col' must be within the leading columns (id_col <= n_lead_cols).")
   if(!alleles_per_locus %in% c(1, 2))
@@ -119,8 +139,28 @@ write_geno <- function(file = NULL,
     if(nrow(map_tab) != n_snp)
       stop(paste0("Locus count mismatch: ", n_snp, " locus/loci in 'ped' but ",
                   nrow(map_tab), " marker(s) in 'map'. Check 'n_lead_cols'/'alleles_per_locus'."))
-    if(is.null(map_out) || isTRUE(map_out)) map_out <- sub("\\.[^.]+$", ".mapout", file)
-    map_lines <- paste(map_tab[[2]], map_tab[[1]], map_tab[[4]])
+    if(ncol(map_tab) < 3) stop("The map file ", map, " needs at least 3 columns (chromosome, SNP name, position).")
+    # BLUPF90 map format (WG-1): header SNP_ID CHR POS [SNP_NAME]; the first three fields integers.
+    chr <- sub("^chr", "", map_tab[[1]], ignore.case = TRUE)
+    plink_codes <- c(X = "23", Y = "24", XY = "25", MT = "26", M = "26")
+    special <- toupper(chr) %in% names(plink_codes)
+    if(any(special))
+      message("write_geno: chromosome(s) ", paste(unique(chr[special]), collapse = ", "), " written as ",
+              paste(unique(plink_codes[toupper(chr[special])]), collapse = ", "),
+              " (PLINK numbering); BLUPF90 needs integer chromosomes.")
+    chr[special] <- plink_codes[toupper(chr[special])]
+    bad_chr <- !grepl("^[0-9]+$", chr)
+    if(any(bad_chr))
+      stop("Chromosome code(s) that are not integers in ", map, ": ",
+           paste(utils::head(unique(map_tab[[1]][bad_chr]), 5), collapse = ", "),
+           ". BLUPF90 needs integer chromosomes: recode them or drop those markers.")
+    pos <- map_tab[[if(ncol(map_tab) >= 4) 4 else 3]]
+    bad_pos <- !grepl("^[0-9]+$", pos)
+    if(any(bad_pos))
+      stop("Position(s) that are not whole base-pair numbers in ", map, ": ",
+           paste(utils::head(unique(pos[bad_pos]), 5), collapse = ", "), ".")
+    map_lines <- c("SNP_ID CHR POS SNP_NAME",
+                   paste(seq_len(n_snp), as.integer(chr), pos, map_tab[[2]]))
     base::writeLines(map_lines, con = map_out)
     message("write_geno: wrote marker map to '", map_out, "'.")
   }

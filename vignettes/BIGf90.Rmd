@@ -143,14 +143,17 @@ pedigree-only model.
 write_geno(
   ped  = "ped012.ped",     # PLINK --recode12 output (no header, 6 lead columns)
   file = "bf90_geno.txt",  # BLUPf90 genotype file to create
-  map  = "ped012.map",     # optional: checks the marker count matches
+  map  = "ped012.map",     # optional: checks the marker count and writes the marker map
+  map_out = "markers.snpmap",  # BLUPf90 marker map (default: bf90_geno.mapout)
   id_col = 2               # column with the animal ID (1 = FID, 2 = IID)
 )
 ```
 
-Set alleles_per_locus = 1 if the input already has one dosage per locus, and
-map_out = "markers.snpmap" to also write a BLUPf90 marker map (needed for
-1-Mb GWAS windows and Manhattan positions).
+Set alleles_per_locus = 1 if the input already has one dosage per locus. When map is
+given, write_geno() also writes the BLUPf90 marker map (needed for 1-Mb GWAS windows and
+Manhattan positions) to map_out: a header line SNP_ID CHR POS SNP_NAME, then one line per
+SNP with integer chromosome and position, as preGSf90 and postGSf90 require. Chromosomes
+X, Y, XY and MT are written as 23 to 26.
 
 ## Parameter file
 

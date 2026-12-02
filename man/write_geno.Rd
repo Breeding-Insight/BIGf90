@@ -25,14 +25,20 @@ write_geno(
 \item{ped}{path to the PLINK .ped file (no header, whitespace-separated).
 This field should be in quotes "".}
 
-\item{map}{optional path to the matching PLINK .map file. When given it is used
+\item{map}{optional path to the matching PLINK .map file (chromosome, SNP name,
+cM, base-pair position; or chromosome, SNP name, position). When given it is used
 to check that the number of loci equals the number of markers (its number of
 rows) and to write a BLUPf90 marker map (see \code{map_out}).}
 
-\item{map_out}{optional path to write a BLUPf90 marker map (snp chr pos), built
-from \code{map}. When \code{map} is provided and \code{map_out} is NULL, the
-map is written automatically to the same path as \code{file} with a .mapout
-extension. Set to NULL explicitly to skip only when \code{map} is also NULL.}
+\item{map_out}{path for the BLUPf90 marker map built from \code{map}. It has the
+header line \code{SNP_ID CHR POS SNP_NAME} that preGSf90 and postGSf90 require,
+then one line per SNP in genotype-file order: SNP_ID = 1, 2, ..., integer
+chromosome, integer base-pair position and the SNP name. Chromosomes X, Y, XY and
+MT are written as 23, 24, 25 and 26 (PLINK numbering, with a message), and a
+leading "chr" is dropped; any other non-integer chromosome stops with an error.
+NULL (default) writes it next to \code{file}, named after it with a .mapout
+extension (\code{geno.txt} -> \code{geno.mapout}, \code{geno} ->
+\code{geno.mapout}). Ignored when \code{map} is NULL.}
 
 \item{id_col}{leading column holding the animal ID. Defaults to 2 (the PLINK IID).}
 
@@ -56,7 +62,7 @@ are written as \code{missing_code}. Defaults to NA.}
 longest ID + 1, so every row's dosage string starts at the same column.}
 
 \item{overwrite}{logical; if FALSE (default) the function stops when \code{file}
-already exists.}
+(or the marker map) already exists.}
 }
 \value{
 (invisibly) a character vector of the animal IDs written, in file order.
@@ -87,6 +93,12 @@ column (\code{id_col = 1}) instead, so check your file.
 write_geno(ped  = "ped012.ped",
            file = "bf90_geno.txt",
            map  = "ped012.map")   # marker map written to bf90_geno.mapout
+# then, in the renumf90 parameter file: OPTION SNP_file bf90_geno.txt
+#                                       OPTION map_file bf90_geno.mapout
 }
 
+}
+\references{
+Masuda Y. Introduction to BLUPF90 suite programs: genomic data files
+(https://masuday.github.io/blupf90_tutorial/genomic_files.html).
 }

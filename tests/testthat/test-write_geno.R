@@ -69,7 +69,7 @@ test_that("map row count is validated and map_out is written", {
   out  <- tempfile(fileext = ".geno")
   mout <- tempfile(fileext = ".map")
   suppressMessages(write_geno(ped = ped, file = out, map = good, map_out = mout))
-  expect_identical(readLines(mout), c("rs1 1 100", "rs2 1 200", "rs3 1 300"))
+  expect_identical(readLines(mout), c("SNP_ID CHR POS SNP_NAME", "1 1 100 rs1", "2 1 200 rs2", "3 1 300 rs3"))
 
   expect_error(
     suppressMessages(write_geno(ped = ped, file = tempfile(fileext = ".geno"), map = bad)),
@@ -99,4 +99,36 @@ test_that("informative errors on missing/existing files", {
   expect_error(suppressMessages(write_geno(ped = ped, file = out)), "already exists")
   ids <- suppressMessages(write_geno(ped = ped, file = out, overwrite = TRUE))
   expect_identical(ids, "A1")
+})
+
+test_that("the marker map has the BLUPF90 header and integer fields (WG-1)", {
+  ped <- tmp_lines(c("fam1 A1 0 0 1 -9 1 1 1 2 2 2 1 1",
+                     "fam2 A2 0 0 2 -9 2 2 1 2 1 1 1 2"))   # 4 loci
+  map <- tmp_lines(c("chr1 rs1 0 100", "X rs2 0 200", "MT rs3 0 300", "12 rs4 0 400"), ext = ".map")
+  out <- tempfile(fileext = ".txt")
+  expect_message(write_geno(ped = ped, file = out, map = map), "written as 23, 26")
+  m <- readLines(sub("\\.txt$", ".mapout", out))
+  expect_identical(m, c("SNP_ID CHR POS SNP_NAME", "1 1 100 rs1", "2 23 200 rs2", "3 26 300 rs3", "4 12 400 rs4"))
+  hdr <- utils::read.table(sub("\\.txt$", ".mapout", out), header = TRUE)       # what preGSf90 expects
+  expect_identical(names(hdr)[1:3], c("SNP_ID", "CHR", "POS"))
+
+  un  <- tmp_lines(c("1 rs1 0 100", "Un rs2 0 200", "1 rs3 0 300", "1 rs4 0 400"), ext = ".map")
+  expect_error(suppressMessages(write_geno(ped = ped, file = tempfile(), map = un)), "not integers.*Un")
+  cm  <- tmp_lines(c("1 rs1 0 100.5", "1 rs2 0 200", "1 rs3 0 300", "1 rs4 0 400"), ext = ".map")
+  expect_error(suppressMessages(write_geno(ped = ped, file = tempfile(), map = cm)), "whole base-pair")
+})
+
+test_that("the default map_out never overwrites the genotype file (WG-2)", {
+  ped <- tmp_lines(c("fam1 A1 0 0 1 -9 1 1 1 2", "fam2 A2 0 0 2 -9 2 2 1 2"))   # 2 loci
+  map <- tmp_lines(c("1 rs1 0 100", "1 rs2 0 200"), ext = ".map")
+  d <- tempfile("run.v2_"); dir.create(d)
+  geno <- file.path(d, "geno")                                   # no extension, dot in the folder name
+  suppressMessages(write_geno(ped = ped, file = geno, map = map))
+  expect_true(file.exists(file.path(d, "geno.mapout")))
+  expect_length(readLines(geno), 2)                               # the genotypes, not the map
+  expect_identical(readLines(file.path(d, "geno.mapout"))[1], "SNP_ID CHR POS SNP_NAME")
+  expect_error(suppressMessages(write_geno(ped = ped, file = geno, map = map, overwrite = TRUE,
+                                           map_out = geno)), "same file")
+  expect_error(suppressMessages(write_geno(ped = ped, file = file.path(d, "g2"), map = map,
+                                           map_out = file.path(d, "geno.mapout"))), "already exists")
 })
