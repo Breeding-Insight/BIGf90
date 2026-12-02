@@ -65,7 +65,7 @@ required; it is used for the IDs only when no renumbered pedigree is found.
 
 When the solutions file has standard errors (blupf90+ with \code{OPTION sol se}, or the posterior SD in
 gibbsf90+'s final_solutions), SE and reliability columns are added. Reliability is
-\eqn{1 - SE^2 / ((1 + F) \sigma^2_a)}, truncated to \link{0, 1}, where F is the animal's inbreeding from
+\eqn{1 - SE^2 / ((1 + F) \sigma^2_a)}, truncated to the range 0 to 1, where F is the animal's inbreeding from
 renf90.inb (0 when that file is missing) and \eqn{\sigma^2_a} the additive variance of the trait: from
 \code{sigma_a} when given, otherwise the value in renf90.par. renf90.par holds the variances the
 solutions were computed with in a BLUP run with fixed variances; if the variances were estimated in the
