@@ -292,7 +292,8 @@ run_cva <- function(missing_value_code = NULL,
                    "Gi", clean_snp, base::paste0(clean_snp, "_XrefID"))   # reused by every fold
   }
 
-  for(i in 1:length(files_res)) if(file.exists(files_res[i])) file.rename(from = files_res[i], to = file.path(output_files_dir,files_res[i]))
+  files_res <- files_res[file.exists(files_res)]
+  .move_file(files_res, file.path(output_files_dir, files_res))
 
   # Prepare files for each BLUP run
   renf90 <- base::readLines(paste0("renf90.par"))

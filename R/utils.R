@@ -58,6 +58,56 @@
          if (!is.null(hint)) paste0("\n", hint) else "")
 }
 
+## ---------------------------------------------------------------------------
+## Windows-safe file handling (review findings U-5, RR-5, RR-6)
+## ---------------------------------------------------------------------------
+
+# TRUE where `a` and `b` are the same existing file (also through a symbolic link).
+#' @noRd
+.same_file <- function(a, b) {
+  base::file.exists(a) & base::file.exists(b) &
+    base::normalizePath(a, mustWork = FALSE) == base::normalizePath(b, mustWork = FALSE)
+}
+
+# Make `to` point at `from`: a symbolic link where the system allows one, else a hard link
+# (NTFS allows these without admin rights, same drive only), else a copy. Symbolic links need
+# admin rights or Developer Mode on Windows, so a plain file.symlink() left the fold folders
+# empty there. Stops when none of the three works. `linkers` exists so tests can make links fail.
+#' @noRd
+.link_or_copy <- function(from, to, linkers = list(base::file.symlink, base::file.link)) {
+  base::stopifnot(base::length(from) == base::length(to))
+  for (i in base::seq_along(from)) {
+    f <- from[i]; t <- to[i]
+    if (!base::file.exists(f)) stop("Cannot link ", f, ": the file does not exist.", call. = FALSE)
+    f <- base::normalizePath(f)                                  # a relative link target would resolve from `to`
+    if (.same_file(f, t)) next                                   # already there (earlier run, same folder)
+    # remove an old link or copy first; file.copy() onto a link to `f` would truncate `f` itself
+    if (base::file.exists(t) || base::nzchar(base::Sys.readlink(t))) base::unlink(t)
+    ok <- FALSE
+    for (lk in linkers) if (!ok) ok <- base::isTRUE(base::suppressWarnings(lk(f, t)))
+    if (!ok) ok <- base::file.copy(f, t, overwrite = TRUE, copy.date = TRUE)
+    if (!ok || !base::file.exists(t))
+      stop("Could not link or copy ", f, " to ", t, call. = FALSE)
+  }
+  base::invisible(to)
+}
+
+# Move files: file.rename(), or copy + delete when the rename fails (another drive).
+# `renamer` exists so tests can make the rename fail.
+#' @noRd
+.move_file <- function(from, to, renamer = base::file.rename) {
+  base::stopifnot(base::length(from) == base::length(to))
+  for (i in base::seq_along(from)) {
+    f <- from[i]; t <- to[i]
+    if (.same_file(f, t)) next                                   # output folder is the run folder
+    if (base::isTRUE(base::suppressWarnings(renamer(f, t)))) next
+    if (base::nzchar(base::Sys.readlink(t))) base::unlink(t)     # never copy through a link
+    if (!(base::file.copy(f, t, overwrite = TRUE, copy.date = TRUE) && base::unlink(f) == 0))
+      stop("Could not move ", f, " to ", t, call. = FALSE)
+  }
+  base::invisible(to)
+}
+
 #' 
 #' @noRd
 create_folds <- function(data, num_folds) {
@@ -116,23 +166,19 @@ create_cv_datasets <- function(run, fold, data_frame, dir_path, renf90, renf90_p
   if (!base::file.exists(dir_path)) {
     base::dir.create(dir_path, recursive = TRUE)
   }
-  base::file.rename(file_name, base::file.path(dir_path, file_name))
+  .move_file(file_name, base::file.path(dir_path, file_name))
   
   modified_content <- base::gsub("renf90.dat", base::sprintf("renf90_run%d_fold%d.dat", run, fold), renf90)
   base::writeLines(modified_content, base::file.path(dir_path, base::sprintf("renf90_run%d_fold%d.par", run, fold)))
   
-  # Create symbolic links instead of copying files
-  if (base::length(renf90_ped_name))                                     # none for models without a FILE
-    file.symlink(renf90_ped_name, base::file.path(dir_path, base::basename(renf90_ped_name)))
-  file.symlink(base::file.path(input_files_dir, "renf90.fields"), base::file.path(dir_path, "renf90.fields"))
-  if (base::file.exists(base::file.path(input_files_dir, "renf90.inb")))   # renf90.inb is optional
-    file.symlink(base::file.path(input_files_dir, "renf90.inb"), base::file.path(dir_path, "renf90.inb"))
-  file.symlink(base::file.path(input_files_dir, "renf90.tables"), base::file.path(dir_path, "renf90.tables"))
-  
-  # Genomic: link the pre-built G-inverse (Gi) + cleaned SNPs so the fold reuses them
-  if (!is.null(reuse_files)) {
-    for (f in reuse_files) file.symlink(f, base::file.path(dir_path, base::basename(f)))
-  }
+  # Link the shared files into the fold folder (copied where links are not allowed, U-5)
+  shared <- c(renf90_ped_name,                                           # none for models without a FILE
+              base::file.path(input_files_dir, c("renf90.fields", "renf90.tables")))
+  inb <- base::file.path(input_files_dir, "renf90.inb")
+  if (base::file.exists(inb)) shared <- c(shared, inb)                   # renf90.inb is optional
+  # Genomic: the pre-built G-inverse (Gi) + cleaned SNPs, so every fold reuses them
+  shared <- c(shared, reuse_files)
+  .link_or_copy(shared, base::file.path(dir_path, base::basename(shared)))
 }
 
 

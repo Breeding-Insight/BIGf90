@@ -74,7 +74,7 @@ run_postgibbs <- function(path_2_execs,
   if(output_files_dir != input_files_dir){
     files_res <- c(base::list.files(pattern = "^post"), "run_postgibbs.log")
     files_res <- files_res[.is_fresh(files_res, post_start)]
-    for(i in seq_along(files_res)) file.rename(from = files_res[i], to = file.path(output_files_dir, files_res[i]))
+    .move_file(files_res, file.path(output_files_dir, files_res))
   }
 
   # Capture and print the log file content

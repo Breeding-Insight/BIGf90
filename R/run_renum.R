@@ -116,7 +116,7 @@ run_renum <- function(path_2_execs = ".",
   
   if(any(grepl("EFFECT: not found", result))) {
     files_res <- c("run_renum.log")
-    file.rename(from = files_res, to = file.path(output_files_dir,files_res))
+    .move_file(files_res, file.path(output_files_dir, files_res))
     stop(paste("Effect not found. Check ",file.path(output_files_dir,files_res)))
   } else {
     # renumf90 must have written its main outputs in this run; otherwise stop before moving anything
@@ -131,14 +131,14 @@ run_renum <- function(path_2_execs = ".",
       files_res <- c(renadd, "renf90.dat", "renf90.fields", "renf90.par" ,"renf90.tables", "run_renum.log")
     }
     
-    for(i in 1:length(files_res)) file.rename(from = files_res[i], to = file.path(output_files_dir,files_res[i]))
+    .move_file(files_res, file.path(output_files_dir, files_res))   # copy + delete across drives (RR-5)
   }
   
-  # copy snp file
+  # link the SNP file and its _XrefID into the output folder (copied where links are not allowed, RR-6)
   if(snpfile != "not defined" && !file.exists(file.path(output_files_dir, basename(snpfile)))){
-    snpfile <- normalizePath(snpfile)
-    file.symlink(base::file.path(snpfile), base::file.path(output_files_dir, basename(snpfile)))
-    file.symlink(paste0(base::file.path(snpfile),"_XrefID"), base::file.path(output_files_dir, paste0(basename(snpfile), "_XrefID")))
+    snp_files <- c(snpfile, paste0(snpfile, "_XrefID"))
+    snp_files <- snp_files[file.exists(snp_files)]
+    .link_or_copy(snp_files, file.path(output_files_dir, basename(snp_files)))
   }
   
   # copy map file (OPTION map_file), if referenced in the parameter file and present
@@ -147,7 +147,7 @@ run_renum <- function(path_2_execs = ".",
     map_name <- basename(trimws(sub(".*map_file", "", parfile[map_idx[1]])))
     map_src  <- file.path(input_files_dir, map_name)
     if(file.exists(map_src) && !file.exists(file.path(output_files_dir, map_name)))
-      file.symlink(normalizePath(map_src), file.path(output_files_dir, map_name))
+      .link_or_copy(map_src, file.path(output_files_dir, map_name))
   }
 
   # Return to past working directory

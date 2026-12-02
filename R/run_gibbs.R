@@ -83,7 +83,7 @@ run_gibbs <- function(path_2_execs,
     # final_solutions is written by gibbsf90+ with OPTION solution/fixed_var; the rest are the usual sample files
     files_res <- c("last_solutions", "binary_final_solutions", "final_solutions", "fort.99", "gibbs_samples", "run_gibbs.log")
     files_res <- files_res[.is_fresh(files_res, gibbs_start)]                 # only files from this run
-    for(i in seq_along(files_res)) file.rename(from = files_res[i], to = file.path(output_files_dir,files_res[i]))
+    .move_file(files_res, file.path(output_files_dir, files_res))
   }
 
   # Capture and print the log file content

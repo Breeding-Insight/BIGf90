@@ -84,7 +84,7 @@ run_gwas <- function(path_2_execs,
   say("run_gwas [renum]: renumbering ...")
   run_renum(path_2_execs, raw_par_file = raw_par_file, output_files_dir = output_files_dir, verbose = FALSE)
   inb <- file.path(input_dir, "renf90.inb")
-  if(file.exists(inb)) file.rename(inb, file.path(output_files_dir, "renf90.inb"))
+  if(file.exists(inb)) .move_file(inb, file.path(output_files_dir, "renf90.inb"))
 
   par_path  <- file.path(output_files_dir, "renf90.par")
   par_lines <- readLines(par_path)

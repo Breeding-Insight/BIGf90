@@ -86,7 +86,7 @@ run_predf <- function(path_2_execs,
 
   # Move results to output_files_dir when it differs from the run directory
   if(output_files_dir != input_files_dir)
-    for(f in produced) file.rename(from = f, to = file.path(output_files_dir, f))
+    .move_file(produced, file.path(output_files_dir, produced))
 
   if(verbose){
     logp <- file.path(output_files_dir, "run_predf.log")
