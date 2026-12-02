@@ -41,6 +41,8 @@ test_that("run_postgibbs confirms from the log how many samples postgibbsf90 use
   skip_on_os("windows")
   ex <- tempfile(); dir.create(ex); d <- tempfile(); dir.create(d)
   writeLines("DATAFILE", file.path(d, "renf90.par"))
+  write_gibbs_samples(file.path(d, "gibbs_samples"), c("1 2 2 1 1", "2 0 0 1 1"), matrix(0.5, 3, 2),
+                      c(5010, 5020, 5030))                       # stored every 10 rounds
   fake <- function(used) {
     p <- file.path(ex, "postgibbsf90")
     writeLines(c("#!/bin/sh", "read par; read burn; read every; read graph",
@@ -50,13 +52,21 @@ test_that("run_postgibbs confirms from the log how many samples postgibbsf90 use
     Sys.chmod(p, "755")
   }
   fake(1400)
-  expect_message(r <- run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 100, postgibbs_keep = 1, verbose = TRUE),
+  expect_message(r <- run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 100, postgibbs_keep = 10, verbose = TRUE),
                  "used 1400 of 1500 stored samples \\(rounds 5010 to 20000")
   expect_identical(attr(r, "samples")$used, 1400)
   fake(0)
-  expect_error(suppressMessages(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 5000, postgibbs_keep = 1,
+  expect_error(suppressMessages(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 5000, postgibbs_keep = 10,
                                               verbose = FALSE)), "used no samples")
   fake(NA)
-  expect_warning(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 1, postgibbs_keep = 1, verbose = FALSE),
+  expect_warning(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 1, postgibbs_keep = 20, verbose = FALSE),
                  "Could not read from run_postgibbs.log")
+  # PG-3: postgibbsf90 stops unless the interval is the storage interval or a multiple of it
+  expect_error(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 0, postgibbs_keep = 1, verbose = FALSE),
+               "every 10 rounds .* use 10 to read every stored sample")
+  expect_error(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = -1, postgibbs_keep = 10, verbose = FALSE),
+               "postgibbs_burn")
+  unlink(file.path(d, "gibbs_samples"))
+  expect_error(run_postgibbs(ex, input_files_dir = d, postgibbs_burn = 0, postgibbs_keep = 10, verbose = FALSE),
+               "No gibbs_samples")
 })

@@ -20,9 +20,15 @@ run_postgibbs(
 
 \item{output_files_dir}{path to store the result files}
 
-\item{postgibbs_burn}{number of samples to be discarded at the begining of the Gibbs sampler}
+\item{postgibbs_burn}{additional burn-in, in sampler rounds, on top of \code{gibbs_burn} of
+\code{\link{run_gibbs}} (those rounds are not in gibbs_samples at all). 0 uses every stored sample.
+With \code{gibbs_keep = 10}, \code{postgibbs_burn = 100} drops 10 more samples. Before 1.1.0 this was
+documented as a number of samples.}
 
-\item{postgibbs_keep}{the interval to save samples (thinning). Entering a 1 means all samples are kept.#'}
+\item{postgibbs_keep}{interval, in sampler rounds, between the samples used: \code{gibbs_keep} of
+\code{\link{run_gibbs}} to use every stored sample, or a multiple of it (2 x \code{gibbs_keep} uses every
+second stored sample). postgibbsf90 crashes on any other value, so the function stops first. Before
+1.1.0 this was documented as "1 means all samples are kept", which is true only when \code{gibbs_keep = 1}.}
 
 \item{verbose}{logical if TRUE prints log information in the console}
 }
@@ -39,13 +45,15 @@ This function runs postgibbsf90 using the renf90.par file used to run gibbsf90+
 \details{
 This function runs postgibbsf90 to provide diagnostic statistics,posterior means and standard deviations for analyses performed through gibbsf90+.
 This function is written to run using the same renf90.par file used with run_gibbs and its output files are be the standard output files produced by postgibbsf90.
-The user will have to enter the number of samples to burn and the number used to thin samples. A log file called run_postgibbs.log is also produced.
+postgibbsf90 asks for an additional burn-in and an interval; both are counted in sampler rounds (checked
+with POST-GIBBSF90 3.15 on a chain stored every 10 rounds). A log file called run_postgibbs.log is also produced.
 }
 \examples{
 \dontrun{
+# after run_gibbs(..., gibbs_burn = 20000, gibbs_keep = 10): every stored sample
 run_postgibbs(path_2_execs = "/path/to/bf90_execs/",
-              postgibbs_burn = 1,
-              postgibbs_keep = 100)
+              postgibbs_burn = 0,
+              postgibbs_keep = 10)
 }
 
 }

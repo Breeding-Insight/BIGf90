@@ -14,8 +14,9 @@ Model: y = contemporary group (effect 1) + animal (effect 2) + e. animal_effect 
 raw/   pheno.txt (id cg y), ped.txt (id sire dam), toy_*.par (write_par), truth.csv (true
        breeding values), geno_slice.ped/.map (10 animals x 40 SNPs, PLINK --recode12, for write_geno)
 blup/  renumf90 + blupf90+ with OPTION sol se: renf90.par, renf90.dat, renadd*.ped, renf90.inb, solutions
-gibbs/ gibbsf90+ (20,000 rounds, burn-in 5,000, every 10th) + postgibbsf90: gibbs_samples, postmean,
-       postsd, renf90.par
+gibbs/ gibbsf90+ (20,000 rounds, burn-in 5,000, every 10th: 1,500 samples) + postgibbsf90 with a further
+       burn-in of 5,000 rounds (postmean and postsd use the 1,000 samples of rounds 10,010-20,000):
+       gibbs_samples, postmean, postsd, renf90.par
 gwas/  run_gwas(iterations = 1, snp_pvalue = TRUE, windows_snp = 10): snp_sol, windows_variance
 cv/    run_cva(2 runs x 5 folds, h2 from the Gibbs run): cv_results.txt
 

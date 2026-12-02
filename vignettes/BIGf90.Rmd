@@ -251,7 +251,9 @@ turn them into a heritability with calc_h2().
 run_gibbs(path_2_execs, input_files_dir = out, output_files_dir = out,
           gibbs_iter = 100000, gibbs_burn = 20000, gibbs_keep = 10, verbose = FALSE)
 run_postgibbs(path_2_execs, input_files_dir = out, output_files_dir = out,
-              postgibbs_burn = 1, postgibbs_keep = 1, verbose = FALSE)
+              postgibbs_burn = 0,     # extra burn-in, in rounds, on top of gibbs_burn
+              postgibbs_keep = 10,    # in rounds: gibbs_keep (all stored samples) or a multiple
+              verbose = FALSE)
 
 h <- calc_h2(animal_effect = animal_effect, input_files_dir = out)
 h$h2
@@ -279,7 +281,10 @@ c(postmean = h_post$h2, samples = h_samp$h2, sd = h_samp$h2_sd,
 ```
 
 With only 270 records the posterior of h2 is wide; its 95% HPD interval contains the
-simulated 0.30.
+simulated 0.30. The two estimates differ a little partly because postgibbsf90 was run
+with a further burn-in of 5,000 rounds, so postmean averages 1,000 of the 1,500 stored
+samples, and partly because it is a ratio of posterior means rather than the posterior
+mean of the ratio.
 
 ## Convergence diagnostics
 
