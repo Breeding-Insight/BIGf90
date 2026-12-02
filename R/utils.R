@@ -29,6 +29,34 @@ create_folds <- function(data, num_folds) {
   return(folds)
 }
 
+# Assign ANIMALS (not records) to num_folds folds for cross-validation.
+# Every animal lands in exactly one fold, so all of its records are masked together and it is
+# validated once per run; fold sizes differ by at most one animal. Duplicated IDs are dropped.
+# Returns a list of num_folds vectors of animal IDs (same type as 'ids').
+#' @noRd
+animal_folds <- function(ids, num_folds) {
+  ids <- base::unique(ids[!base::is.na(ids)])
+  if(base::length(num_folds) != 1 || num_folds < 2)
+    stop("'num_folds' must be a single number >= 2.")
+  if(base::length(ids) < num_folds)
+    stop("Only ", base::length(ids), " eligible animal(s) for ", num_folds, " folds.")
+  ids <- ids[base::sample.int(base::length(ids))]                       # shuffle animals
+  base::unname(base::split(ids, base::rep_len(base::seq_len(num_folds), base::length(ids))))
+}
+
+# File names written under the FILE keyword of a renf90.par (pedigree or other relationship files),
+# one per random group that uses a file. Diagonal random effects (e.g. permanent environment) have an
+# empty FILE line and are skipped, as is a keyword that follows FILE directly. Returns the unique
+# names in order of appearance, or character(0).
+#' @noRd
+par_random_files <- function(par_lines) {
+  i <- base::grep("^\\s*FILE\\s*$", par_lines)                          # the keyword itself, not DATAFILE / FILE_POS
+  i <- i[i < base::length(par_lines)]
+  f <- base::trimws(par_lines[i + 1])
+  keyword <- base::grepl("^(\\(CO\\)VARIANCES|RANDOM_|OPTION|EFFECT|#)", f)
+  base::unique(f[base::nzchar(f) & !keyword])
+}
+
 # Function to mutate phenotypes to missing value for given folds
 mutate_folds <- function(phenos, folds, num_folds, missing_value_code, id_col) {
   base::lapply(1:num_folds, function(i) {
@@ -51,7 +79,8 @@ create_cv_datasets <- function(run, fold, data_frame, dir_path, renf90, renf90_p
   base::writeLines(modified_content, base::file.path(dir_path, base::sprintf("renf90_run%d_fold%d.par", run, fold)))
   
   # Create symbolic links instead of copying files
-  file.symlink(base::file.path(renf90_ped_name), base::file.path(dir_path, basename(renf90_ped_name)))
+  if (base::length(renf90_ped_name))                                     # none for models without a FILE
+    file.symlink(renf90_ped_name, base::file.path(dir_path, base::basename(renf90_ped_name)))
   file.symlink(base::file.path(input_files_dir, "renf90.fields"), base::file.path(dir_path, "renf90.fields"))
   if (base::file.exists(base::file.path(input_files_dir, "renf90.inb")))   # renf90.inb is optional
     file.symlink(base::file.path(input_files_dir, "renf90.inb"), base::file.path(dir_path, "renf90.inb"))

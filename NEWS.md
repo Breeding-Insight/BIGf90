@@ -1,3 +1,11 @@
+# BIGf90 1.0.1
+
+* run_cva() now draws cross-validation folds over animals instead of records. Previously, with repeated records per animal, one animal could fall in several folds, be validated more than once per run, and each fold masked far more than 1/num_folds of the data. Each animal is now in exactly one fold per run.
+* run_cva() now takes the validation animals of each fold from the fold assignment and keeps only those with an observed record for the trait being validated. Previously, records that were already missing in the data were scored as validation records in every fold, paired with y* computed from the missing code, which corrupted predictive ability, bias and accuracy (most visibly in multi-trait runs with missing traits).
+* run_cva() stops with an error if predictf90's yhat_residual does not line up record by record with the data file, and saves the validation animals of every fold (test_ids_run*_fold*.txt) for traceability.
+* run_cva() now reads every non-empty FILE entry in renf90.par and links each into the fold folders. Previously any model with a second random group (for example a permanent-environment effect, whose FILE line is empty) stopped with "the condition has length > 1", so repeatability models could not be cross-validated; a model with no FILE line at all stopped in create_cv_datasets().
+* Results of run_cva() differ from 1.0.0 for the same seed, because folds are now built differently.
+
 # BIGf90 1.0.0
 
 * First stable release, consolidating the write_par()/write_geno() builders, the individual module wrappers (run_pregs, run_postgs, run_predf, ...), the GWAS and cross-validation workflows (run_gwas, run_cva), heritability (calc_h2) and the GWAS plots

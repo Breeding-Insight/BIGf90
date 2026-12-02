@@ -1,0 +1,125 @@
+# Regression tests for the cross-validation fixes in 1.0.1 (review findings CV-1, CV-2 and CV-4).
+# The end-to-end tests run run_cva() against fake blupf90+/predictf90 programs written in R
+# (helper-fake_bf90.R), so they need Rscript on the PATH and a Unix-like system.
+
+test_that("animal_folds puts every animal in exactly one fold of near-equal size", {
+  set.seed(1)
+  ids <- rep(1:23, times = c(rep(1, 10), rep(3, 13)))      # repeated IDs, as with repeated records
+  f <- animal_folds(ids, 5)
+  expect_length(f, 5)
+  expect_setequal(unlist(f), 1:23)
+  expect_false(anyDuplicated(unlist(f)) > 0)
+  expect_lte(diff(range(lengths(f))), 1)
+})
+
+test_that("animal_folds rejects impossible fold counts", {
+  expect_error(animal_folds(1:3, 5), "eligible animal")
+  expect_error(animal_folds(1:10, 1), ">= 2")
+})
+
+test_that("par_random_files keeps only non-empty FILE entries (CV-4)", {
+  par <- c("DATAFILE", " renf90.dat", " RANDOM_GROUP", "     3", " RANDOM_TYPE", " add_animal",
+           " FILE", "renadd03.ped                    ", "(CO)VARIANCES", "   0.5",
+           " RANDOM_GROUP", "     4", " RANDOM_TYPE", " diagonal", " FILE", " ", "(CO)VARIANCES", "   0.2",
+           " RANDOM_GROUP", "     5", " RANDOM_TYPE", " diagonal", " FILE", "(CO)VARIANCES", "   0.1")
+  expect_identical(par_random_files(par), "renadd03.ped")       # PE / diagonal groups are skipped
+  two <- c(par, " RANDOM_GROUP", "     6", " RANDOM_TYPE", " user_file", " FILE", "Ginv.txt", " FILE", "renadd03.ped")
+  expect_identical(par_random_files(two), c("renadd03.ped", "Ginv.txt"))
+  expect_identical(par_random_files(c("DATAFILE", " renf90.dat", "OPTION SNP_file x.geno")), character(0))
+})
+
+skip_fake <- function() {
+  skip_on_cran()
+  skip_on_os("windows")
+  skip_if(Sys.which("Rscript") == "", "Rscript not on PATH")
+}
+
+run_fake_cva <- function(input, n_traits, runs = 2, folds = 5) {
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+  out <- tempfile("out"); dir.create(out)
+  withr_env <- Sys.getenv("FAKE_BF90_TRUTH")
+  Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  on.exit(Sys.setenv(FAKE_BF90_TRUTH = withr_env), add = TRUE)
+  utils::capture.output(suppressWarnings(run_cva(
+    missing_value_code = -999, random_effect_col = 2, h2 = rep(0.4, n_traits),
+    num_runs = runs, num_folds = folds, multivariate = n_traits, path_2_execs = execs,
+    input_files_dir = input, output_files_dir = out, output_table_name = "cv.txt",
+    seed = 101919, verbose = FALSE)))
+  out
+}
+
+test_that("records that were already missing are never scored (CV-1)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  sim <- fake_cv_inputs(input, n_animals = 120, n_traits = 2, miss_trait2 = 0.3, seed = 5)
+  out <- run_fake_cva(input, 2)
+  has_t2 <- unique(sim$data$id[sim$data[[2]] != -999])
+  for (r in 1:2) {
+    scored <- unlist(lapply(1:5, function(f)
+      as.integer(readLines(file.path(out, sprintf("trait2/run%d/fold%d/test_ids_run%d_fold%d.txt", r, f, r, f))))))
+    expect_setequal(scored, has_t2)                           # every observed animal once, no missing ones
+    expect_false(anyDuplicated(scored) > 0)
+  }
+  # predictive ability for trait 2 equals the value computed directly from the simulation
+  d <- sim$data; obs <- d[[2]] != -999; tr <- sim$truth
+  expected <- cor((0.5 * tr$u2 + 0.5 * tr$n2)[match(d$id[obs], tr$id)], d[[2]][obs] - mean(d[[2]][obs]))
+  res <- readLines(file.path(out, "cv.txt"))
+  got <- as.numeric(sub(".* ", "", grep("^2 predictive ability Average", res, value = TRUE)))
+  expect_equal(got, round(expected, 3), tolerance = 1e-3)
+})
+
+test_that("folds are drawn over animals, not records (CV-2)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  sim <- fake_cv_inputs(input, n_animals = 100, n_traits = 1, max_rec = 4, seed = 6)
+  out <- run_fake_cva(input, 1)
+  for (r in 1:2) {
+    ids <- unlist(lapply(1:5, function(f)
+      as.integer(readLines(file.path(out, sprintf("run%d/fold%d/test_ids_run%d_fold%d.txt", r, f, r, f))))))
+    expect_setequal(ids, sim$truth$id)                        # each animal validated exactly once per run
+    expect_false(anyDuplicated(ids) > 0)
+    for (f in 1:5) {                                          # a fold masks all records of its animals and no others
+      d <- utils::read.table(file.path(out, sprintf("run%d/fold%d/renf90_run%d_fold%d.dat", r, f, r, f)))
+      fold_ids <- as.integer(readLines(file.path(out, sprintf("run%d/fold%d/test_ids_run%d_fold%d.txt", r, f, r, f))))
+      expect_identical(d[[1]] == -999, d[[3]] %in% fold_ids)
+    }
+  }
+})
+
+test_that("a yhat_residual that does not line up with the data stops the analysis", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  fake_cv_inputs(input, n_animals = 60, n_traits = 1, seed = 7)
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)
+  pred <- readLines(file.path(execs, "predictf90"))             # make predictf90 drop the last record
+  pred <- sub("write.table(round(cbind(dat[[idc]], ys, yh, res), 6)",
+              "write.table(head(round(cbind(dat[[idc]], ys, yh, res), 6), -1)", pred, fixed = TRUE)
+  writeLines(pred, file.path(execs, "predictf90"))
+  out <- tempfile("out"); dir.create(out)
+  Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  expect_error(utils::capture.output(suppressWarnings(run_cva(
+    missing_value_code = -999, random_effect_col = 2, h2 = 0.4, num_runs = 1, num_folds = 3,
+    path_2_execs = execs, input_files_dir = input, output_files_dir = out,
+    output_table_name = "cv.txt", verbose = FALSE))), "does not line up")
+})
+
+test_that("a repeatability model with a permanent-environment effect runs (CV-4)", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  sim <- fake_cv_inputs(input, n_animals = 90, n_traits = 1, max_rec = 3, pe = TRUE, seed = 8)
+  out <- run_fake_cva(input, 1)
+  expect_true(file.exists(file.path(out, "cv.txt")))
+  for (f in 1:5)                                                 # the pedigree, and only it, is linked into each fold
+    expect_true(file.exists(file.path(out, sprintf("run1/fold%d/renadd02.ped", f))))
+  ids <- unlist(lapply(1:5, function(f)
+    as.integer(readLines(file.path(out, sprintf("run1/fold%d/test_ids_run1_fold%d.txt", f, f))))))
+  expect_setequal(ids, sim$truth$id)
+})
+
+test_that("a model with no FILE line at all runs", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input)
+  fake_cv_inputs(input, n_animals = 60, n_traits = 1, ped = FALSE, seed = 10)
+  out <- run_fake_cva(input, 1, runs = 1, folds = 3)
+  expect_true(file.exists(file.path(out, "cv.txt")))
+})

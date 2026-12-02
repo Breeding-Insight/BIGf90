@@ -5,6 +5,9 @@
 #' This function sets up and runs a K-fold cross-validation analysis (CVA) using blupf90+ and predictf90.
 #' The function run_renumf90 needs to be used beforehand to process a .par file created by the user.
 #' Using the phenotype corrected for all fixed effects (y*), the function reports predictive ability as the correlation between y* and the ebvs, accuracy as that correlation divided by the square-root of the narrow-sense heritability, and bias as the regression of y* on the ebvs.
+#' Folds are drawn over animals, not records: all records of an animal are masked together and each animal is
+#' validated once per run. For each trait, the validation animals of a fold are those of its animals that have an
+#' observed record for that trait; records that are missing in the data are never scored, and their y* are discarded.
 #' For a multi-trait model set \code{multivariate} to the number of traits: each trait is validated in turn inside
 #' the full multi-trait model (only that trait's phenotype is masked in the test fold, the others stay observed),
 #' and predictive ability / bias / accuracy are reported per trait. \code{multivariate = 1} (the default) is the
@@ -113,14 +116,16 @@ run_cva <- function(missing_value_code = NULL,
     clean_snp <- base::paste0(snp_base, "_clean")   # produced by saveCleanSNPs
   }
 
-  pedfile <- grep(" FILE", parfile) + 1
-  if(length(pedfile) != 0) {
-    renf90_ped_name <- gsub(" ", "", parfile[pedfile])
-    if(!file.exists(file.path(input_files_dir, renf90_ped_name))) stop(paste("File", file.path(input_files_dir, renf90_ped_name),
-                                                                             "especified in parameter file",file.path(input_files_dir,"renf90.par"),
-                                                                             "line", pedfile, "does not exist."))
-    renf90_ped_name <- normalizePath(file.path(input_files_dir, renf90_ped_name))
-  } else renf90_ped_name <- NULL
+  # Pedigree / relationship files named under FILE in renf90.par (CV-4). Every RANDOM_GROUP has a FILE
+  # line, but diagonal random effects (e.g. permanent environment) leave it empty, so only non-empty
+  # names are kept. All of them are linked into every fold folder. character(0) when there are none.
+  renf90_ped_name <- base::character(0)
+  for(nm in par_random_files(parfile)) {
+    p <- if(base::grepl("^(/|[A-Za-z]:)", nm)) nm else file.path(input_files_dir, nm)
+    if(!file.exists(p)) stop("File ", p, " named under FILE in ", file.path(input_files_dir, "renf90.par"),
+                             " does not exist.")
+    renf90_ped_name <- c(renf90_ped_name, normalizePath(p))
+  }
 
   if(is.null(output_table_name)) stop("Define output table name.")
 
@@ -282,10 +287,17 @@ run_cva <- function(missing_value_code = NULL,
   if(!is.null(geno_ids))
     fold_pool <- fold_pool[base::as.character(fold_pool[[id_pos]]) %in% geno_ids, , drop = FALSE]
 
-  # Shuffle the eligible animals and create folds ONCE (the same animal partition is reused for every trait)
-  data_shuffled <- base::lapply(1:num_runs, function(x) fold_pool[base::sample(base::nrow(fold_pool)), ] %>%
-                                  dplyr::select(dplyr::all_of(id_pos)))
-  folds <- base::lapply(data_shuffled, function(x) create_folds(x, num_folds))
+  # Which records carry an OBSERVED phenotype, per trait (missing = NA or missing_value_code).
+  is_observed <- function(x) !base::is.na(x) & x != missing_value_code
+  observed    <- base::lapply(traits, function(t) is_observed(bf90_phenos[[t]]))   # one logical vector per trait
+
+  # Folds are drawn over ANIMALS, not records (CV-2): every record of an animal is in the same fold,
+  # so each animal is masked and validated once per run, and a fold holds ~1/num_folds of the animals.
+  # Only animals with at least one observed trait in the pool are eligible. The same animal
+  # partition is reused for every trait.
+  pool_has_obs <- base::Reduce(`|`, base::lapply(traits, function(t) is_observed(fold_pool[[t]])))
+  pool_ids     <- base::unique(fold_pool[[id_pos]][pool_has_obs])
+  folds <- base::lapply(base::seq_len(num_runs), function(r) animal_folds(pool_ids, num_folds))
 
   # y* (corrected phenotype) for every trait, read once from the full-data predictf90 output
   corrected_all <- utils::read.table(paste0(output_files_dir, "/yhat_residual"), header = FALSE)
@@ -306,10 +318,19 @@ run_cva <- function(missing_value_code = NULL,
     mutated_data <- base::lapply(folds, function(f)
       base::lapply(1:num_folds, function(i) {
         p   <- bf90_phenos
-        hit <- p[[id_pos]] %in% base::unlist(f[[i]])
+        hit <- p[[id_pos]] %in% f[[i]]
         p[[t]] <- base::ifelse(hit, missing_value_code, p[[t]])
         p
       }))
+
+    # Validation animals for trait t (CV-1): the fold's animals that have an OBSERVED trait-t record.
+    # They come from the fold assignment, never from scanning the fold file for the missing code, so
+    # animals whose trait t was already missing in the data are not scored.
+    obs_ids_t <- base::unique(bf90_phenos[[id_pos]][observed[[ti]]])
+    test_ids  <- base::lapply(folds, function(f) base::lapply(f, function(ids) ids[ids %in% obs_ids_t]))
+    if(verbose)
+      base::cat(base::sprintf("  trait %d: %d of %d fold animals have an observed record and are validated per run\n",
+                              t, base::length(obs_ids_t[obs_ids_t %in% pool_ids]), base::length(pool_ids)))
 
     base::setwd(output_files_dir)
     for (run in 1:num_runs) {
@@ -335,11 +356,9 @@ run_cva <- function(missing_value_code = NULL,
         logfile <- base::sprintf("blup_fold%d_run%d.log", fold, run)
         execute_command(command = command, logfile = logfile)
 
-        # Animals whose trait-t phenotype was masked in this fold: in the re-read fold .dat the leading blank
-        # column is gone, so trait t is column t and the animal id is column id_pos.
-        data_file  <- base::sprintf("renf90_run%d_fold%d.dat", run, fold)
-        fold_dat   <- utils::read.table(data_file)
-        masked_ids <- base::unlist(fold_dat[fold_dat[[t]] == missing_value_code, id_pos])
+        # Validation animals of this fold for trait t, fixed before the run (CV-1); saved for traceability
+        masked_ids <- test_ids[[run]][[fold]]
+        base::writeLines(base::as.character(masked_ids), base::sprintf("test_ids_run%d_fold%d.txt", run, fold))
 
         # solutions: 1 trait, 2 effect, 3 level (renumbered id), 4 solution
         ebvs_for_cv <- utils::read.table("solutions", header = FALSE, skip = 1) %>%
@@ -349,12 +368,22 @@ run_cva <- function(missing_value_code = NULL,
         ebvs_for_cv_list[[fold]] <- ebvs_for_cv
         utils::write.table(ebvs_for_cv, file = base::sprintf("ebvs_for_cv_run%d_fold%d.dat", run, fold), row.names = FALSE, col.names = TRUE, quote = FALSE)
       }
-      ebvs_for_cv_runs[[base::sprintf("ebvs_for_cv_run%d", run)]] <- base::do.call(base::rbind, ebvs_for_cv_list)
+      ebv_run <- base::do.call(base::rbind, ebvs_for_cv_list)
+      if(base::anyDuplicated(ebv_run$V3))                                # each animal is validated once per run
+        stop("run_cva: an animal was validated more than once in run ", run, " (trait ", t, ").")
+      ebvs_for_cv_runs[[base::sprintf("ebvs_for_cv_run%d", run)]] <- ebv_run
     }
     base::setwd(output_files_dir)
 
-    # This trait's corrected phenotype (id, y*)
-    corrected_phenos <- corrected_all[, c(1, ycol)]
+    # This trait's corrected phenotype (id, y*), for records with an OBSERVED trait-t phenotype only (CV-1).
+    # predictf90 adjusts a missing code like a real phenotype, so y* from missing records must be dropped.
+    # yhat_residual has one line per data record in data-file order; the animal IDs are checked so that
+    # a mismatch stops the analysis instead of silently pairing the wrong rows.
+    if(base::nrow(corrected_all) != base::nrow(bf90_phenos) ||
+       !base::isTRUE(base::all(corrected_all[[1]] == bf90_phenos[[id_pos]])))
+      stop("run_cva: yhat_residual (", base::nrow(corrected_all), " rows) does not line up record by record with ",
+           data_file_name, " (", base::nrow(bf90_phenos), " rows); cannot tell which y* come from missing records.")
+    corrected_phenos <- corrected_all[observed[[ti]], c(1, ycol)]
     base::colnames(corrected_phenos) <- c("V1", "V2")
 
     ystar_correlations <- base::numeric(num_runs)
@@ -363,6 +392,11 @@ run_cva <- function(missing_value_code = NULL,
 
     for (i in 1:num_runs) {
       ystar <- dplyr::inner_join(ebvs_for_cv_runs[[base::sprintf("ebvs_for_cv_run%d", i)]], corrected_phenos, by = c("V3" = "V1"))
+      if(base::nrow(ystar) < 3) {
+        base::warning("run_cva: fewer than 3 validation records for trait ", t, " in run ", i, "; metrics set to NA.")
+        ystar_correlations[i] <- bias_list[i] <- accuracy_list[i] <- NA_real_
+        next
+      }
       ystar_correlations[i] <- base::round(stats::cor(ystar$V4, ystar$V2), 3)
 
       model <- stats::lm(V2 ~ V4, data = ystar)   # bias (LR b1): corrected phenotype (V2) regressed on EBV (V4)
