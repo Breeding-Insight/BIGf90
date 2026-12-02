@@ -4,25 +4,44 @@
 \alias{run_predict}
 \title{Run predictf90}
 \usage{
-run_predict(path_2_execs)
+run_predict(path_2_execs, include_effects = "random")
 }
 \arguments{
-\item{path_2_execs}{path to a folder that holds the renumf90 executable. This field should be in quotes "".}
+\item{path_2_execs}{path to a folder that holds the predictf90 executable. This field should be in quotes "".}
+
+\item{include_effects}{effects kept in y*. "random" (default) keeps every random effect
+listed under a RANDOM_GROUP in renf90.par (animal, permanent environment, maternal, ...),
+so y* is the phenotype corrected for the fixed effects only, as used by
+\code{\link{run_cva}}. A vector of effect numbers keeps exactly those effects. NULL adds
+nothing and runs predictf90 on renf90.par as it is. When renf90.par already has an
+\code{OPTION include_effects} line and this argument is not given, that line is used.}
 }
 \value{
-No return value, called for side effects: runs predictf90, producing the yhat_residual file (adjusted phenotypes and residuals) and the run_predict.log log file.
+(invisibly) the effect numbers kept in y* (NULL when \code{include_effects = NULL}).
+Called for its side effects: the yhat_residual file (adjusted phenotypes and residuals)
+and the run_predict.log log file.
 }
 \description{
-This function runs predict90.
+This function runs predictf90.
 }
 \details{
-This function runs predictf90 using a pre-processed parameter file called renf90.par to calculate adjusted phenotypes.
-This function is written to use a renf90.par file and a solutions file. Therefore run_renum and run_blup should be ran before using this function.
-The output files are be the standard output files produced by predictf90. A log file called run_predict.log is also produced.
+This function runs predictf90 in the current folder, on renf90.par and the solutions of
+\code{\link{run_blup}}, to calculate adjusted phenotypes. Run \code{\link{run_renum}} and
+\code{\link{run_blup}} first. predictf90 writes \code{yhat_residual}: one line per record
+with the animal ID, the adjusted phenotype y* per trait, the predicted value and the
+residual. y* is the phenotype minus every effect that is not listed in predictf90's
+\code{OPTION include_effects}. renumf90 does not write that option, so this function adds
+it (argument \code{include_effects}) to a copy of renf90.par, \code{renf90_predict.par},
+and runs predictf90 on the copy; renf90.par itself is not changed. A log file called
+run_predict.log is also produced.
 }
 \examples{
 \dontrun{
-run_predict(path_2_execs = "/path/to/bf90_execs/")
+run_predict(path_2_execs = "/path/to/bf90_execs/")                         # y* corrected for fixed effects
+run_predict(path_2_execs = "/path/to/bf90_execs/", include_effects = 2)    # keep only effect 2
 }
 
+}
+\references{
+predictf90 readme: https://nce.ads.uga.edu/wiki/doku.php?id=readme.predictf90
 }

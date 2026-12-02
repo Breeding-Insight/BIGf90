@@ -165,3 +165,19 @@ test_that("y* keeps every random effect, and a mismatched h2 is flagged (CV-8)",
     output_table_name = "cv.txt", verbose = FALSE)), "imply h2 = 0.333")
   expect_true("OPTION include_effects 2 3" %in% readLines(file.path(input, "renf90_predict.par")))
 })
+
+test_that("the animal column is read from renf90.par when renf90.dat has a weight column (CV-3)", {
+  skip_fake()
+  plain <- tempfile("in"); dir.create(plain); fake_cv_inputs(plain, n_animals = 80, n_traits = 1, seed = 15)
+  wtd   <- tempfile("in"); dir.create(wtd);   fake_cv_inputs(wtd, n_animals = 80, n_traits = 1, seed = 15, weight = TRUE)
+  expect_equal(.par_effect_column(readLines(file.path(wtd, "renf90.par")), 2), 4)   # trait, weight, CG, animal
+  a <- readLines(file.path(run_fake_cva(plain, 1), "cv.txt"))
+  b <- readLines(file.path(run_fake_cva(wtd, 1), "cv.txt"))
+  expect_identical(b, a)                     # weights of 1 change nothing; the CG column is not used as the ID
+})
+
+test_that("multivariate must match the number of traits in renf90.par", {
+  skip_fake()
+  input <- tempfile("in"); dir.create(input); fake_cv_inputs(input, n_animals = 60, n_traits = 2, seed = 16)
+  expect_error(run_fake_cva(input, 1), "renf90.par has 2 trait")
+})

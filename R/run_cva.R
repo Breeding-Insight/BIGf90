@@ -100,11 +100,6 @@ run_cva <- function(missing_value_code = NULL,
   if(n_traits > 1 && mask_traits == "target")
     warning("mask_traits = \"target\": the validation animals' other traits stay observed. With correlated ",
             "residuals this overstates the y*-based accuracy; use \"all\" to mimic animals without records.")
-  # Column of the animal id in the phenotype frame (after dropping renf90.dat's leading blank column):
-  # traits occupy the first n_traits columns, so effect 'random_effect_col' sits at n_traits + random_effect_col
-  # (which is random_effect_col + 1 when n_traits == 1, i.e. the original single-trait value).
-  id_pos <- n_traits + random_effect_col
-
   if (!file.exists(file.path(input_files_dir,"renf90.par"))) stop("File 'renf90.par' not found at: ", input_files_dir)
   if (!file.exists(file.path(input_files_dir,"renf90.fields"))) stop("File 'renf90.fields' not found at: ", input_files_dir)
   if (!file.exists(file.path(input_files_dir,"renf90.tables"))) stop("File 'renf90.tables' not found at: ", input_files_dir)
@@ -113,12 +108,18 @@ run_cva <- function(missing_value_code = NULL,
   # Check files in the parameter files
   parfile <- readLines(file.path(input_files_dir,"renf90.par"))
 
+  par_traits <- suppressWarnings(base::as.integer(base::trimws(parfile[base::grep("^\\s*NUMBER_OF_TRAITS", parfile)[1] + 1])))
+  if(!base::is.na(par_traits) && par_traits != n_traits)
+    stop("renf90.par has ", par_traits, " trait(s) but multivariate = ", n_traits, ". Set multivariate to the number of traits.")
+
+  # Column of the animal id in renf90.dat (and in the phenotype frame, after dropping renf90.dat's leading
+  # blank column), read from EFFECTS: POSITIONS_IN_DATAFILE in renf90.par (CV-3). It used to be computed as
+  # n_traits + random_effect_col, which is wrong when renf90.dat holds weights or other extra columns.
+  id_pos <- .par_effect_column(parfile, random_effect_col)
+
   # Random effects of the model (CV-8): every effect number listed under a RANDOM_GROUP. predictf90 keeps
   # them all in y*, so y* is corrected for the fixed effects only and its variance matches h2's denominator.
-  rg_lines       <- base::grep("^\\s*RANDOM_GROUP\\s*$", parfile)
-  random_effects <- suppressWarnings(base::as.integer(base::unlist(
-                      base::strsplit(base::trimws(parfile[rg_lines + 1]), "\\s+"))))
-  keep_effects   <- base::unique(c(random_effect_col, random_effects[!base::is.na(random_effects)]))
+  keep_effects <- base::unique(c(random_effect_col, .par_random_effects(parfile)))
 
   # Compare the h2 supplied with the h2 implied by the starting variances in renf90.par, computed as in
   # calc_h2() (one per trait; direct-maternal covariances included as in Willham 1972).

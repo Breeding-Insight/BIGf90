@@ -17,7 +17,8 @@ fake_bf90_execs <- function(dir) {
     "dat <- read.table(val('^DATAFILE'))",
     "ntr <- as.integer(val('NUMBER_OF_TRAITS'))",
     "miss <- as.numeric(Sys.getenv('FAKE_BF90_MISSING', '-999'))",
-    "idc <- ntr + 2")
+    "eh  <- grep('^EFFECTS:', par)[1]",                                # animal = effect 2: its column
+    "idc <- as.integer(strsplit(trimws(par[eh + 2]), ' +')[[1]][1])")
   blup <- c(common,
     "tr  <- read.table(Sys.getenv('FAKE_BF90_TRUTH'), header = TRUE)",
     "sol <- ' trait/effect level  solution'",
@@ -46,9 +47,10 @@ fake_bf90_execs <- function(dir) {
 }
 
 fake_cv_inputs <- function(dir, n_animals = 300, n_traits = 1, max_rec = 1, miss_trait2 = 0,
-                           missing = -999, seed = 1, pe = FALSE, ped = TRUE) {
+                           missing = -999, seed = 1, pe = FALSE, ped = TRUE, weight = FALSE) {
   # pe  = TRUE adds a permanent-environment effect (effect 3, a diagonal RANDOM_GROUP with an empty FILE)
   # ped = FALSE writes the animal RANDOM_GROUP without any FILE keyword and no pedigree file
+  # weight = TRUE adds a weight column (all 1) after the traits, as renumf90 does for WEIGHT(S)
   set.seed(seed)
   u <- matrix(stats::rnorm(n_animals * n_traits), n_animals)
   n <- matrix(stats::rnorm(n_animals * n_traits), n_animals)
@@ -65,17 +67,18 @@ fake_cv_inputs <- function(dir, n_animals = 300, n_traits = 1, max_rec = 1, miss
     Y[id %in% gone, 2] <- missing
   }
   dat <- if (pe) cbind(Y, cg, id, id) else cbind(Y, cg, id)            # PE level = animal, one column after it
+  if (weight) dat <- cbind(Y, 1, dat[, -seq_len(n_traits), drop = FALSE])
   writeLines(paste0(" ", apply(dat, 1, function(r) paste(as.character(r), collapse = " "))),
              file.path(dir, "renf90.dat"))
   vc  <- paste(rep(" 1.0", n_traits), collapse = "")
-  pos <- function(k) paste(rep(n_traits + k, n_traits), collapse = " ")
+  pos <- function(k) paste(rep(n_traits + weight + k, n_traits), collapse = " ")
   animal_group <- c(" RANDOM_GROUP", "     2", " RANDOM_TYPE", if (ped) " add_animal" else " diagonal",
                     if (ped) c(" FILE", "renadd02.ped"), "(CO)VARIANCES", vc)
   pe_group <- if (pe) c(" RANDOM_GROUP", "     3", " RANDOM_TYPE", " diagonal", " FILE", " ", "(CO)VARIANCES", vc)
   par <- c("DATAFILE", " renf90.dat", "NUMBER_OF_TRAITS", paste0("           ", n_traits),
            "NUMBER_OF_EFFECTS", paste0("           ", if (pe) 3 else 2),
            "OBSERVATION(S)", paste(seq_len(n_traits), collapse = " "),
-           "WEIGHT(S)", "", "EFFECTS: POSITIONS_IN_DATAFILE NUMBER_OF_LEVELS TYPE_OF_EFFECT[EFFECT NESTED]",
+           "WEIGHT(S)", if (weight) paste0("           ", n_traits + 1) else "", "EFFECTS: POSITIONS_IN_DATAFILE NUMBER_OF_LEVELS TYPE_OF_EFFECT[EFFECT NESTED]",
            paste(pos(1), "5 cross"), paste(pos(2), n_animals, "cross"), if (pe) paste(pos(3), n_animals, "cross"),
            "RANDOM_RESIDUAL VALUES", vc, animal_group, pe_group, paste("OPTION missing", missing))
   writeLines(par, file.path(dir, "renf90.par"))

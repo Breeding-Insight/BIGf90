@@ -236,6 +236,35 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
 }
 
 ## ---------------------------------------------------------------------------
+## renf90.par structure
+## ---------------------------------------------------------------------------
+
+# Effect numbers listed under every RANDOM_GROUP of a renf90.par (CV-8, RP-1).
+.par_random_effects <- function(par_lines) {
+  rg <- grep("^\\s*RANDOM_GROUP\\s*$", par_lines)
+  e  <- suppressWarnings(as.integer(unlist(strsplit(trimws(par_lines[rg + 1]), "\\s+"))))
+  unique(e[!is.na(e)])
+}
+
+# Column of effect 'effect' in renf90.dat, read from the line of that effect under
+# "EFFECTS: POSITIONS_IN_DATAFILE NUMBER_OF_LEVELS TYPE_OF_EFFECT" (one position per trait,
+# then the number of levels and the type): its first non-zero position (CV-3). renf90.dat can
+# hold weights, nested covariables or random-regression covariables before the effects, so the
+# column is not always number of traits + effect number.
+.par_effect_column <- function(par_lines, effect) {
+  nt <- suppressWarnings(as.integer(trimws(par_lines[grep("^\\s*NUMBER_OF_TRAITS", par_lines)[1] + 1])))
+  ne <- suppressWarnings(as.integer(trimws(par_lines[grep("^\\s*NUMBER_OF_EFFECTS", par_lines)[1] + 1])))
+  h  <- grep("^\\s*EFFECTS:", par_lines)[1]
+  if(is.na(nt) || is.na(ne) || is.na(h))
+    stop("Could not read NUMBER_OF_TRAITS, NUMBER_OF_EFFECTS or the EFFECTS: block of renf90.par.")
+  if(effect < 1 || effect > ne) stop("Effect ", effect, " is not in renf90.par (", ne, " effects).")
+  x <- suppressWarnings(as.integer(strsplit(trimws(par_lines[h + effect]), "\\s+")[[1]][seq_len(nt)]))
+  x <- x[!is.na(x) & x > 0]
+  if(!length(x)) stop("Could not read the data-file column of effect ", effect, " from renf90.par.")
+  x[1]
+}
+
+## ---------------------------------------------------------------------------
 ## (Co)variance components and heritability (shared by calc_h2, mcmc_diagnostics
 ## and run_cva; review findings CH-1, CH-2, CH-5, MD-3, U-7, U-8)
 ## ---------------------------------------------------------------------------

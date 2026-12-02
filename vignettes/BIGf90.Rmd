@@ -265,7 +265,8 @@ setwd(base_dir)
 
 ebvs_clean.txt holds the (G)EBVs keyed back to the original animal IDs. To predict
 new records or produce validation statistics from a fitted model, run_predict()
-wraps predictf90 in the same directory.
+wraps predictf90 in the same directory; by default its adjusted phenotypes (y*) are
+corrected for the fixed effects only (argument include_effects).
 
 # Cross-validation
 
