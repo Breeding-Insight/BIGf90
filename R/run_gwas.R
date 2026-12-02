@@ -28,18 +28,27 @@
 #' @param which_weight optional postGSf90 OPTION which_weight value (the SNP-weight
 #'   formula). NULL uses the program default.
 #' @param snp_pvalue logical (default FALSE); if TRUE add OPTION snp_p_value to the
-#'   blupf90+ and postGSf90 steps so exact-GWAS p-values are produced (snp_sol column
-#'   var_a_hat), enabling p-value Manhattan and QQ plots. Slower and memory-heavy.
+#'   blupf90+ and postGSf90 steps of the FIRST iteration so exact-GWAS p-values are
+#'   produced (snp_sol column var_a_hat), enabling p-value Manhattan and QQ plots. Slower
+#'   and memory-heavy. The p-values always come from iteration 1 (ssGBLUP, equal SNP
+#'   weights): the chi-square null of Aguilar et al. (2019) holds for unweighted
+#'   ssGBLUP, while the weights of later iterations are estimated from the same data and
+#'   favour the SNPs that are then tested, which makes their p-values too small. They are
+#'   returned in \code{snp_pvalues} and kept in snp_sol_iter1.
 #' @param return_iteration which iteration's SNP solutions to return. NULL = last.
 #' @param verbose logical; if TRUE prints progress and the program logs.
 #'
 #' @return (invisibly) a list with: \code{snp_sol} (the returned iteration's SNP-solution
-#'   table as a named data frame), \code{windows_variance} (path to that iteration's
+#'   table as a named data frame), \code{snp_pvalues} (with \code{snp_pvalue = TRUE}, the
+#'   iteration-1 table that carries the p-value columns; NULL otherwise),
+#'   \code{windows_variance} (path to that iteration's
 #'   window-variance file, if produced), \code{iterations}, \code{return_iteration} and
-#'   \code{run_dir}. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
+#'   \code{run_dir}. \code{\link{manhattan_plot}} and \code{\link{qq_plot}} take their
+#'   p-values from \code{snp_pvalues} when given this list. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
 #'   the run directory.
 #' @references Wang H et al. (2012) Genet Res 94:73-83. Vallejo RL et al. (2024)
-#'   Aquaculture 586:740819. Misztal I et al. (2015) BLUPF90 family of programs.
+#'   Aquaculture 586:740819. Aguilar I et al. (2019) Genet Sel Evol 51:28 (p-values in
+#'   ssGBLUP). Misztal I et al. (2015) BLUPF90 family of programs.
 #' @examples
 #' \dontrun{
 #' run_gwas(path_2_execs     = "/path/to/bf90_execs/",
@@ -86,6 +95,10 @@ run_gwas <- function(path_2_execs,
   if(!is.null(map_name) && !file.exists(file.path(output_files_dir, map_name)) && file.exists(file.path(input_dir, map_name)))
     file.copy(file.path(input_dir, map_name), file.path(output_files_dir, map_name))
 
+  if(!snp_pvalue && any(grepl("^\\s*OPTION\\s+snp_p_value", par_lines))) {
+    snp_pvalue <- TRUE                                                             # asked for in the .par itself
+    say("run_gwas: OPTION snp_p_value is in the parameter file; treated as snp_pvalue = TRUE.")
+  }
   snp_line <- grep("SNP_file", par_lines, value = TRUE)
   if(length(snp_line) == 0) stop("No SNP_file in the parameter file - run_gwas needs a genomic model.")
   snp_base  <- basename(trimws(sub(".*SNP_file", "", snp_line[1])))
@@ -95,11 +108,14 @@ run_gwas <- function(path_2_execs,
   setwd(output_files_dir)
 
   ## 2. preGSf90: QC + cleaned SNP set ---------------------------------------
+  # Written to its own file (GW-2): overwriting renf90.par dropped OPTION missing from it, so a later
+  # run_blup() or run_cva() in this folder read the missing code (e.g. -999) as a phenotype.
   say("run_gwas [preGS]: genotype QC ...")
   pre_par <- add_opt(par_lines, "saveCleanSNPs")
   pre_par <- pre_par[!grepl("OPTION[[:space:]]+missing", pre_par, ignore.case = TRUE)]  # preGSf90 rejects OPTION missing
-  writeLines(pre_par, "renf90.par")
-  pre <- run_pregs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir, verbose = FALSE)
+  writeLines(pre_par, "pregs.par")
+  pre <- run_pregs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
+                   par_file = "pregs.par", verbose = FALSE)
   if(!(clean_snp %in% names(pre))) stop("preGSf90 did not produce the cleaned SNP file '", clean_snp,   # written in this run (U-1)
                                    "'. Check run_pregs.log in ", output_files_dir)
 
@@ -114,26 +130,35 @@ run_gwas <- function(path_2_execs,
   base_par <- add_opt(base_par, "no_quality_control")
   base_par <- c(base_par, "OPTION weightedG w")
   blup_par <- add_opt(base_par, "saveGInverse")                                    # blup: build+save weighted G-inverse
-  if(snp_pvalue) blup_par <- add_opt(blup_par, "snp_p_value")                      # store MME-inverse elements for exact-GWAS p-values
-  writeLines(blup_par, "blup.par")
+  blup_par <- blup_par[!grepl("snp_p_value", blup_par, fixed = TRUE)]
 
   postgs_par <- add_opt(base_par, "readGInverse")                                  # postGS: reuse the G-inverse
   postgs_par <- postgs_par[!grepl("OPTION[[:space:]]+missing", postgs_par, ignore.case = TRUE)]  # postGSf90 rejects OPTION missing
-  if(snp_pvalue) postgs_par <- add_opt(postgs_par, "snp_p_value")                  # compute p-values from the stored MME-inverse elements
+  postgs_par <- postgs_par[!grepl("snp_p_value", postgs_par, fixed = TRUE)]
   if(!is.null(windows_mbp))  postgs_par <- c(postgs_par, paste("OPTION windows_variance_mbp", windows_mbp))
   if(!is.null(windows_snp))  postgs_par <- c(postgs_par, paste("OPTION windows_variance", windows_snp))
   if(!is.null(which_weight)) postgs_par <- c(postgs_par, paste("OPTION which_weight", which_weight))
-  writeLines(postgs_par, "postgs.par")
+  writeLines(blup_par, "blup.par"); writeLines(postgs_par, "postgs.par")
+  # p-values (GW-1): only in iteration 1, where G is unweighted and the chi-square(1) null of
+  # Aguilar et al. (2019) holds. Later iterations weight G by SNP effects estimated from the same
+  # data, which favours the SNPs then tested and makes their p-values too small.
+  if(snp_pvalue) {
+    writeLines(add_opt(blup_par, "snp_p_value"), "blup_pvalue.par")               # store MME-inverse elements
+    writeLines(add_opt(postgs_par, "snp_p_value"), "postgs_pvalue.par")           # p-values from them
+    if(iterations > 1)
+      say("run_gwas: SNP p-values are computed in iteration 1 only (unweighted ssGBLUP); see ?run_gwas.")
+  }
 
   ## 3. wssGBLUP iterations ---------------------------------------------------
   writeLines(as.character(rep(1, nsnp)), "w")                                      # iteration 1: equal weights (ssGBLUP)
   snp_sol_iters <- vector("list", iterations)
   for(i in seq_len(iterations)){
     say(sprintf("run_gwas [iter %d/%d]: blupf90+ + postGSf90 ...", i, iterations))
-    if(verbose) run_blup(path_2_execs, par_file = "blup.par")
-    else invisible(utils::capture.output(run_blup(path_2_execs, par_file = "blup.par")))
+    pv <- snp_pvalue && i == 1
+    if(verbose) run_blup(path_2_execs, par_file = if(pv) "blup_pvalue.par" else "blup.par")
+    else invisible(utils::capture.output(run_blup(path_2_execs, par_file = if(pv) "blup_pvalue.par" else "blup.par")))
     run_postgs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
-               par_file = "postgs.par", verbose = FALSE)
+               par_file = if(pv) "postgs_pvalue.par" else "postgs.par", verbose = FALSE)
     if(!file.exists("snp_sol")) stop("postGSf90 did not produce 'snp_sol' at iteration ", i,
                                      ". Check run_postgs.log in ", output_files_dir)
     ss <- .read_snp_sol("snp_sol")                                                # header-tolerant: keeps weights numeric
@@ -150,6 +175,7 @@ run_gwas <- function(path_2_execs,
   say("run_gwas: done. ", iterations, " iteration(s); returning iteration ", ri, " (",
       nrow(snp_sol), " SNPs).")
   invisible(list(snp_sol          = snp_sol,
+                 snp_pvalues      = if(snp_pvalue) snp_sol_iters[[1]] else NULL,
                  windows_variance = if(file.exists(wv)) wv else NULL,
                  iterations       = iterations,
                  return_iteration = ri,

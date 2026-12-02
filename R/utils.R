@@ -216,7 +216,8 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
 .snp_chisq <- function(d) {
   if(is.null(d$var_a_hat) || all(d$var_a_hat == 0, na.rm = TRUE))
     stop("No p-values available (snp_sol column 'var_a_hat' is absent or all zero). ",
-         "Re-run run_gwas(..., snp_pvalue = TRUE) to add OPTION snp_p_value.")
+         "Re-run run_gwas(..., snp_pvalue = TRUE) to add OPTION snp_p_value. With iterations > 1 the ",
+         "p-values are in iteration 1: pass the run_gwas() result or snp_sol_file = \"snp_sol_iter1\".")
   d$snp_effect^2 / d$var_a_hat
 }
 

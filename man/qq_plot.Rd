@@ -82,6 +82,6 @@ qq_plot("gwas_run", per_chromosome = TRUE) # one panel per chromosome
 
 }
 \references{
-Aguilar I et al. (2019) Front Genet 10:442. Devlin B, Roeder K (1999)
+Aguilar I et al. (2019) Genet Sel Evol 51:28. Devlin B, Roeder K (1999)
 Biometrics 55:997-1004.
 }

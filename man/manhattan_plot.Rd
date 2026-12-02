@@ -114,6 +114,6 @@ manhattan_plot("gwas_run", statistic = "pvalue",          # needs snp_pvalue = T
 }
 \references{
 Vallejo RL et al. (2024) Aquaculture 586:740819. Aguilar I et al. (2019)
-Front Genet 10:442. Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
+Genet Sel Evol 51:28. Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
 Devlin B, Roeder K (1999) Biometrics 55:997-1004.
 }

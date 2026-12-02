@@ -347,7 +347,9 @@ For classic p-value GWAS, add OPTION snp_p_value by setting snp_pvalue = TRUE in
 run_gwas(). This is heavier (memory and time), so it is usually run as a single
 ssGBLUP pass. It fills the var_a_hat column of snp_sol, from which the per-SNP
 test statistic (a^2 / var(a), distributed chi-square with 1 df; Aguilar et al. 2019)
-and its p-value are computed.
+and its p-value are computed. With iterations > 1 the p-values are still taken from
+iteration 1 (equal SNP weights), where that null distribution holds; they are returned
+in snp_pvalues, which manhattan_plot() and qq_plot() use.
 
 ```{r}
 gp <- run_gwas(path_2_execs,

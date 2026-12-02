@@ -39,7 +39,7 @@
 #'   \code{per_chromosome = TRUE}, with a \code{lambda} column. When \code{gc_correct = TRUE}
 #'   the returned lambda is 1.000 (corrected); the original lambda is preserved in an
 #'   \code{lambda_original} column.
-#' @references Aguilar I et al. (2019) Front Genet 10:442. Devlin B, Roeder K (1999)
+#' @references Aguilar I et al. (2019) Genet Sel Evol 51:28. Devlin B, Roeder K (1999)
 #'   Biometrics 55:997-1004.
 #' @examples
 #' \dontrun{
@@ -61,6 +61,7 @@ qq_plot <- function(x = ".",
                     width = 7, height = 7, res = 300) {
   
   d <- if (is.data.frame(x)) .name_snp_sol(x)
+  else if (is.list(x) && !is.null(x$snp_pvalues)) x$snp_pvalues                # p-values: iteration 1 (GW-1)
   else if (is.list(x) && !is.null(x$snp_sol)) x$snp_sol
   else .read_snp_sol(.resolve_path(x, snp_sol_file))
   

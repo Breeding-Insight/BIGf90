@@ -38,8 +38,13 @@ should also hold the data, pedigree, genotype and map files. In quotes "".}
 formula). NULL uses the program default.}
 
 \item{snp_pvalue}{logical (default FALSE); if TRUE add OPTION snp_p_value to the
-blupf90+ and postGSf90 steps so exact-GWAS p-values are produced (snp_sol column
-var_a_hat), enabling p-value Manhattan and QQ plots. Slower and memory-heavy.}
+blupf90+ and postGSf90 steps of the FIRST iteration so exact-GWAS p-values are
+produced (snp_sol column var_a_hat), enabling p-value Manhattan and QQ plots. Slower
+and memory-heavy. The p-values always come from iteration 1 (ssGBLUP, equal SNP
+weights): the chi-square null of Aguilar et al. (2019) holds for unweighted
+ssGBLUP, while the weights of later iterations are estimated from the same data and
+favour the SNPs that are then tested, which makes their p-values too small. They are
+returned in \code{snp_pvalues} and kept in snp_sol_iter1.}
 
 \item{return_iteration}{which iteration's SNP solutions to return. NULL = last.}
 
@@ -47,9 +52,12 @@ var_a_hat), enabling p-value Manhattan and QQ plots. Slower and memory-heavy.}
 }
 \value{
 (invisibly) a list with: \code{snp_sol} (the returned iteration's SNP-solution
-table as a named data frame), \code{windows_variance} (path to that iteration's
+table as a named data frame), \code{snp_pvalues} (with \code{snp_pvalue = TRUE}, the
+iteration-1 table that carries the p-value columns; NULL otherwise),
+\code{windows_variance} (path to that iteration's
 window-variance file, if produced), \code{iterations}, \code{return_iteration} and
-\code{run_dir}. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
+\code{run_dir}. \code{\link{manhattan_plot}} and \code{\link{qq_plot}} take their
+p-values from \code{snp_pvalues} when given this list. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
 the run directory.
 }
 \description{
@@ -80,5 +88,6 @@ run_gwas(path_2_execs     = "/path/to/bf90_execs/",
 }
 \references{
 Wang H et al. (2012) Genet Res 94:73-83. Vallejo RL et al. (2024)
-Aquaculture 586:740819. Misztal I et al. (2015) BLUPF90 family of programs.
+Aquaculture 586:740819. Aguilar I et al. (2019) Genet Sel Evol 51:28 (p-values in
+ssGBLUP). Misztal I et al. (2015) BLUPF90 family of programs.
 }
