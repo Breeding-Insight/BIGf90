@@ -200,7 +200,8 @@ create_cv_datasets <- function(run, fold, data_frame, dir_path, renf90, renf90_p
   }
   .move_file(file_name, base::file.path(dir_path, file_name))
   
-  modified_content <- base::gsub("renf90.dat", base::sprintf("renf90_run%d_fold%d.dat", run, fold), renf90)
+  # the fold's own data file replaces the value of DATAFILE (U-6: the whole value line, not a regex)
+  modified_content <- .par_set_keyword_value(renf90, "DATAFILE", file_name)
   base::writeLines(modified_content, base::file.path(dir_path, base::sprintf("renf90_run%d_fold%d.par", run, fold)))
   
   # Link the shared files into the fold folder (copied where links are not allowed, U-5)
@@ -322,6 +323,70 @@ please contact Ignacy Misztal (ignacy@uga.edu) or Daniela Lourenco (danilino@uga
 ## ---------------------------------------------------------------------------
 ## renf90.par structure
 ## ---------------------------------------------------------------------------
+
+# Keyword blocks of a parameter file (review findings RR-2, CV-9, CV-10, GW-6). A block is a line that
+# holds only the keyword (spaces and a trailing "# comment" allowed) followed by its value line, as in
+# "DATAFILE" / " renf90.dat". The keyword is not matched inside comments or other lines.
+#' @noRd
+.par_keyword_lines <- function(par_lines, keyword) {
+  base::grep(base::paste0("^\\s*", keyword, "\\s*(#.*)?$"), par_lines, ignore.case = TRUE)
+}
+
+# Value line of the first block 'keyword' (trimmed), or NULL. With unique = TRUE a second block is an error.
+#' @noRd
+.par_keyword_value <- function(par_lines, keyword, unique = FALSE, file = "the parameter file") {
+  i <- .par_keyword_lines(par_lines, keyword)
+  i <- i[i < base::length(par_lines)]
+  if (!base::length(i)) return(NULL)
+  if (unique && base::length(i) > 1)
+    stop(keyword, " appears ", base::length(i), " times in ", file, " (lines ", base::paste(i, collapse = ", "),
+         "); keep one.", call. = FALSE)
+  v <- base::trimws(par_lines[i[1] + 1])
+  base::structure(v, line = i[1] + 1)
+}
+
+# Replace the value line of every block 'keyword'.
+#' @noRd
+.par_set_keyword_value <- function(par_lines, keyword, value) {
+  i <- .par_keyword_lines(par_lines, keyword)
+  i <- i[i < base::length(par_lines)]
+  par_lines[i + 1] <- base::paste0(" ", value)
+  par_lines
+}
+
+# "OPTION <name> <value> ..." lines of a renf90.par, comments excluded.
+#' @noRd
+.par_option_lines <- function(par_lines, name) {
+  base::grep(base::paste0("^\\s*OPTION\\s+", name, "(\\s|$)"), par_lines, ignore.case = TRUE)
+}
+
+# First argument of OPTION 'name' (e.g. the genotype file of OPTION SNP_file), or NULL. Only the token
+# right after the option name is taken, so "OPTION SNP_file geno.txt geno.txt_XrefID" gives geno.txt and
+# trailing spaces do not give "".
+#' @noRd
+.par_option_value <- function(par_lines, name) {
+  i <- .par_option_lines(par_lines, name)
+  if (!base::length(i)) return(NULL)
+  tok <- base::strsplit(base::trimws(par_lines[i[1]]), "\\s+")[[1]]
+  if (base::length(tok) < 3) return(NULL)
+  tok[3]
+}
+
+# Rewrite every OPTION 'name' line as "OPTION name value" (the whole line, so a folder or a second
+# argument in the old line cannot survive).
+#' @noRd
+.par_set_option <- function(par_lines, name, value) {
+  i <- .par_option_lines(par_lines, name)
+  canonical <- base::sub("^\\s*OPTION\\s+(\\S+).*$", "\\1", par_lines[i])
+  par_lines[i] <- base::paste("OPTION", canonical, value)
+  par_lines
+}
+
+# A file named in a parameter file, resolved against the folder of that file unless it is absolute.
+#' @noRd
+.resolve_in <- function(dir, f) {
+  if (base::grepl("^(/|~|[A-Za-z]:[/\\\\]|\\\\\\\\)", f)) base::path.expand(f) else base::file.path(dir, f)
+}
 
 # Effect numbers listed under every RANDOM_GROUP of a renf90.par (CV-8, RP-1).
 .par_random_effects <- function(par_lines) {

@@ -146,14 +146,15 @@ run_cva <- function(missing_value_code = NULL,
             paste(round(par_h2, 3), collapse = ", "),
             " (see calc_h2() for the formula). Accuracy is computed with the h2 you supplied.")
 
-  snpfile <- grep("SNP_file", parfile)
-  if(length(snpfile) != 0) {
-    snp_file_name <- sapply(strsplit(parfile[snpfile], " "), function(x) x[length(x)])
-    if(!file.exists(file.path(input_files_dir, snp_file_name))) stop(paste("File", file.path(input_files_dir, snp_file_name),
-                                                                           "especified in parameter file",file.path(input_files_dir,"renf90.par"),
-                                                                           "line", snpfile, "does not exist."))
-    snp_file_name <- normalizePath(file.path(input_files_dir, snp_file_name))
-  } else snp_file_name <- NULL
+  # Genotype file: the token after "OPTION SNP_file" (CV-9; the last token could be the XrefID file, and
+  # trailing spaces gave ""), read from the renf90.par folder unless the path is absolute.
+  snp_file_name <- .par_option_value(parfile, "SNP_file")
+  if(!is.null(snp_file_name)) {
+    snp_path <- .resolve_in(input_files_dir, snp_file_name)
+    if(!file.exists(snp_path)) stop(paste("File", snp_path, "named by OPTION SNP_file in",
+                                          file.path(input_files_dir, "renf90.par"), "does not exist."))
+    snp_file_name <- normalizePath(snp_path)
+  }
 
   # cleaned-SNP and saved G-inverse filenames (built once on the full data, reused per fold)
   if(!is.null(snp_file_name)){
@@ -216,11 +217,8 @@ run_cva <- function(missing_value_code = NULL,
   # animals stay in TRAINING. With genotyped_only = TRUE only genotyped+phenotyped
   # animals are kept: phenotyped-only records and genotyped-only individuals (in the
   # genotype file) are both removed, so training, testing and G use the intersection.
-  swap_datafile <- function(par_lines, new_dat) {          # point DATAFILE at a filtered data file
-    i <- base::grep("^DATAFILE", par_lines)[1]
-    if(!base::is.na(i) && i < base::length(par_lines)) par_lines[i + 1] <- new_dat
-    par_lines
-  }
+  swap_datafile <- function(par_lines, new_dat)            # point DATAFILE at a filtered data file
+    .par_set_keyword_value(par_lines, "DATAFILE", new_dat)
   geno_ids       <- NULL
   data_file_name <- "renf90.dat"
   cv_snp         <- if(!is.null(snp_file_name)) snp_base else NULL   # genotype file to use (default: the original)
@@ -276,7 +274,7 @@ run_cva <- function(missing_value_code = NULL,
   if(!is.null(snp_file_name)){
     blup_par <- base::readLines("renf90.par")
     if(data_file_name != "renf90.dat") blup_par <- swap_datafile(blup_par, data_file_name)
-    if(!is.null(cv_snp) && cv_snp != snp_base) blup_par <- base::gsub(snp_base, cv_snp, blup_par, fixed = TRUE)  # build G on the intersection genotypes
+    if(!is.null(cv_snp) && cv_snp != snp_base) blup_par <- .par_set_option(blup_par, "SNP_file", cv_snp)  # build G on the intersection genotypes
     if(!any(base::grepl("saveGInverse",  blup_par))) blup_par <- c(blup_par, "OPTION saveGInverse")
     if(!any(base::grepl("saveCleanSNPs", blup_par))) blup_par <- c(blup_par, "OPTION saveCleanSNPs")
     base::writeLines(blup_par, "renf90_blup.par")
@@ -321,7 +319,7 @@ run_cva <- function(missing_value_code = NULL,
     renf90 <- base::gsub("saveCleanSNPs", "no_quality_control", renf90, fixed = TRUE)
     if(!any(base::grepl("readGInverse",       renf90))) renf90 <- c(renf90, "OPTION readGInverse")
     if(!any(base::grepl("no_quality_control", renf90))) renf90 <- c(renf90, "OPTION no_quality_control")
-    renf90 <- base::gsub(snp_base, clean_snp, renf90, fixed = TRUE)   # SNP_file -> cleaned set
+    renf90 <- .par_set_option(renf90, "SNP_file", clean_snp)          # whole line: the file linked into each fold (CV-10)
     renf90 <- renf90[!base::grepl("map_file", renf90, ignore.case = TRUE)]   # folds run plain BLUP; the SNP map is not needed
     reuse_files <- base::file.path(output_files_dir, c("Gi", clean_snp, base::paste0(clean_snp, "_XrefID")))
   } else reuse_files <- NULL

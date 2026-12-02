@@ -70,7 +70,7 @@ test_that("CV fold folders get every shared file", {
   expect_setequal(list.files(fold), c("renf90_run1_fold2.dat", "renf90_run1_fold2.par", "renf90.fields",
                                       "renf90.tables", "renf90.inb", "renadd02.ped", "Gi"))
   expect_identical(readLines(file.path(fold, "Gi")), "Gi")
-  expect_identical(readLines(file.path(fold, "renf90_run1_fold2.par")), c("DATAFILE", "renf90_run1_fold2.dat"))
+  expect_identical(trimws(readLines(file.path(fold, "renf90_run1_fold2.par"))), c("DATAFILE", "renf90_run1_fold2.dat"))
   # running the same fold again (rerun of run_cva into the same folder) works
   expect_no_error(create_cv_datasets(1, 2, data.frame(a = 1:2, b = 3:4), fold,
                                               renf90 = c("DATAFILE", "renf90.dat"),

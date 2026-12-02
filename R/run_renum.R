@@ -42,40 +42,33 @@ run_renum <- function(path_2_execs = ".",
   path_2_execs <- normalizePath(path_2_execs)
   
   if(is.null(raw_par_file)) stop("Define raw_par_file.")
+  if (!file.exists(raw_par_file)) {                         # checked before normalizePath() (RR-7)
+    stop("Parameter file not found: ", raw_par_file, " (working directory: ", getwd(), ")")
+  }
   raw_file <- normalizePath(raw_par_file)
   input_files_dir <- dirname(raw_file)
   
-  if (!file.exists(raw_file)) {
-    stop("Parameter file not found at: ", raw_file)
+  #### Check par files ####
+  # Keywords are matched as whole lines (RR-2): "DATAFILE" in a comment or another line does not count,
+  # and the file names are trimmed. Relative names are read from the folder of the parameter file.
+  parfile <- base::readLines(raw_file)
+  check_named_file <- function(keyword, value) {
+    if(!file.exists(.resolve_in(input_files_dir, value)))
+      stop(paste("File:", value, "defined under", keyword, "in", raw_file, "line", attr(value, "line"), "does not exist."))
   }
   
-  #### Check par files ####
-  parfile <- base::readLines(raw_file)
-  
   ## Check DATAFILE
-  datafile <- parfile[grep("DATAFILE", parfile) + 1]
-  if(length(datafile) == 0) stop(paste("DATAFILE was not defined in the parameter file", raw_file))
+  datafile <- .par_keyword_value(parfile, "DATAFILE", unique = TRUE, file = raw_file)
+  if(is.null(datafile) || !nzchar(datafile)) stop(paste("DATAFILE was not defined in the parameter file", raw_file))
+  check_named_file("DATAFILE", datafile)
   
-  # Check if file exist
-  if(!file.exists(file.path(input_files_dir, datafile))) stop(paste("File:", datafile, "defined in the file", raw_file,"line", grep("DATAFILE", parfile) + 1,"does not exist."))
-  
-  ## Check pedfile
-  pedfile <- parfile[which(grepl("^FILE$", parfile) | grepl("^FILE ", parfile) | grepl("^FILE#", parfile)) + 1]
-  
-  if(length(pedfile) != 0){
-    pedfile <- pedfile[1]   # first match only -> scalar (avoids length>1 in conditions)
-    # Check if file exist
-    if(!file.exists(file.path(input_files_dir, pedfile))) stop(paste("File:", pedfile, "defined in the file", raw_file,"line", which(grepl("^FILE$", parfile) | grepl("^FILE ", parfile) | grepl("^FILE#", parfile)) + 1,"does not exist."))
-  } else pedfile <- "not defined"
+  ## Check pedfile (first FILE block)
+  pedfile <- .par_keyword_value(parfile, "FILE")
+  if(!is.null(pedfile) && nzchar(pedfile)) check_named_file("FILE", pedfile) else pedfile <- "not defined"
   
   ## Check snpfile
-  snpfile <- parfile[grep("SNP_FILE", parfile) + 1]
-  
-  if(length(snpfile) != 0){
-    snpfile <- snpfile[1]   # first match only -> scalar (avoids length>1 in conditions)
-    # Check if file exist
-    if(!file.exists(file.path(input_files_dir, snpfile))) stop(paste("File:", snpfile, "defined in the file", raw_file,"line", grep("SNP_FILE", parfile) + 1, "does not exist."))
-  } else snpfile <- "not defined"
+  snpfile <- .par_keyword_value(parfile, "SNP_FILE")
+  if(!is.null(snpfile) && nzchar(snpfile)) check_named_file("SNP_FILE", snpfile) else snpfile <- "not defined"
   
   if(verbose){
     cat(paste("DATAFILE:", datafile, "\n"))
@@ -147,10 +140,10 @@ run_renum <- function(path_2_execs = ".",
   }
   
   # copy map file (OPTION map_file), if referenced in the parameter file and present
-  map_idx <- grep("map_file", parfile, ignore.case = TRUE)
-  if(length(map_idx) != 0){
-    map_name <- basename(trimws(sub(".*map_file", "", parfile[map_idx[1]])))
-    map_src  <- file.path(input_files_dir, map_name)
+  map_opt <- .par_option_value(parfile, "map_file")          # OPTION map_file <file>, comments excluded
+  if(!is.null(map_opt)){
+    map_name <- basename(map_opt)
+    map_src  <- .resolve_in(input_files_dir, map_opt)
     if(file.exists(map_src) && !file.exists(file.path(output_files_dir, map_name))){
       .link_or_copy(map_src, file.path(output_files_dir, map_name))
       linked <- c(linked, map_name)

@@ -56,3 +56,38 @@ test_that("the 1.0 argument names still work, with a deprecation warning (PK-5)"
   expect_warning(.deprecated_arg(1, "output_dir", "output_files_dir", fun = "mcmc_diagnostics"),
                  "mcmc_diagnostics\\(\\): argument 'output_dir' is deprecated; use 'output_files_dir'")
 })
+
+test_that("parameter-file keywords and options are matched as whole lines (RR-2, CV-9, CV-10, GW-6)", {
+  raw <- c("# DATAFILE old_data.txt", "DATAFILE  # the phenotypes", "pheno.txt   ", "FILE", " ped.txt")
+  v <- .par_keyword_value(raw, "DATAFILE")
+  expect_identical(as.vector(v), "pheno.txt")                  # not the comment, and trimmed
+  expect_equal(attr(v, "line"), 3)
+  expect_null(.par_keyword_value(raw, "SNP_FILE"))
+  expect_error(.par_keyword_value(c("DATAFILE", "a", "DATAFILE", "b"), "DATAFILE", unique = TRUE), "2 times")
+  ren <- c("DATAFILE", " renf90.dat", "# OPTION SNP_file old.geno",
+           "OPTION SNP_file ../geno/x.geno x.geno_XrefID   ", "OPTION map_file  m.map  ")
+  expect_identical(.par_option_value(ren, "SNP_file"), "../geno/x.geno")   # not the XrefID, not ""
+  expect_identical(.par_option_value(ren, "map_file"), "m.map")
+  expect_null(.par_option_value("OPTION SNP_file   ", "SNP_file"))
+  out <- .par_set_option(ren, "SNP_file", "x.geno_clean")
+  expect_identical(out[4], "OPTION SNP_file x.geno_clean")    # folder and second token gone
+  expect_identical(out[3], ren[3])                              # comment untouched
+  expect_identical(.par_set_keyword_value(ren, "DATAFILE", "fold.dat")[2], " fold.dat")
+  expect_identical(.resolve_in("/data", "a.txt"), file.path("/data", "a.txt"))
+  expect_identical(.resolve_in("/data", "/abs/a.txt"), "/abs/a.txt")
+})
+
+test_that("run_renum reads DATAFILE and SNP_FILE as whole lines and checks the path first (RR-2, RR-7)", {
+  d <- tempfile(); dir.create(d); ex <- tempfile(); dir.create(ex); out <- tempfile(); dir.create(out)
+  writeLines("a1 1 10", file.path(d, "pheno.txt")); writeLines("a1 0 0", file.path(d, "ped.txt"))
+  writeLines(c("# DATAFILE is the phenotype file; SNP_FILE is not used", "DATAFILE", "pheno.txt  ",
+               "TRAITS", "3", "FILE", "ped.txt"), file.path(d, "model.par"))
+  # parsing passes, so the first error is the missing program
+  expect_error(run_renum(ex, raw_par_file = file.path(d, "model.par"), output_files_dir = out, verbose = FALSE),
+               "Executable not found")
+  writeLines(c("DATAFILE", "pheno.txt", "DATAFILE", "other.txt"), file.path(d, "two.par"))
+  expect_error(run_renum(ex, raw_par_file = file.path(d, "two.par"), output_files_dir = out, verbose = FALSE),
+               "DATAFILE appears 2 times")
+  expect_error(suppressWarnings(run_renum(ex, raw_par_file = file.path(d, "nope.par"), output_files_dir = out)),
+               "Parameter file not found: .*nope.par")
+})
