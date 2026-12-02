@@ -22,8 +22,13 @@
 #' is always written last (it is moved to the end automatically, with a message, if you list it
 #' earlier). RANDOM (with \code{random_type}) and an optional OPTIONAL line (e.g.
 #' \code{optional = "pe"} for a permanent-environment / repeatability term) belong to that effect
-#' block; they are followed by the separate pedigree block FILE / FILE_POS, then an optional
-#' SNP_FILE and an optional (CO)VARIANCES block. The order of OPTION lines is irrelevant to RENUMF90.
+#' block; they are followed by the separate pedigree block FILE / FILE_POS, then optional
+#' SNP_FILE, PED_DEPTH and INBREEDING lines and the (CO)VARIANCES, (CO)VARIANCES_PE and
+#' (CO)VARIANCES_MPE blocks. The order of OPTION lines is irrelevant to RENUMF90.
+#'
+#' Pedigree depth: unless \code{ped_depth} is given, nothing is written and RENUMF90 uses its
+#' default, which keeps only 3 generations of ancestors above the animals with records (and
+#' genotypes). Set \code{ped_depth = 0} to keep the whole pedigree.
 #'
 #' @param file path/name of the .par file to create. This field should be in quotes "".
 #' @param datafile name of the data file written under DATAFILE. This field should be in quotes "".
@@ -48,6 +53,19 @@
 #'   scalar for one trait, or a matrix for multi-trait (one row per line).
 #' @param covariances starting (co)variance for the random effect, written under (CO)VARIANCES.
 #'   Scalar or matrix. NULL to omit.
+#' @param covariances_pe starting (co)variance of the permanent-environment effect, written under
+#'   (CO)VARIANCES_PE (scalar, or an n_traits x n_traits matrix). Needs \code{optional} to include
+#'   "pe". Without it RENUMF90 chooses the PE starting value itself, and in BLUP with fixed variances
+#'   that value enters the EBVs, so a warning is given.
+#' @param covariances_mpe as \code{covariances_pe}, for the maternal permanent-environment effect
+#'   (\code{optional} including "mpe"), written under (CO)VARIANCES_MPE.
+#' @param ped_depth number of generations of ancestors RENUMF90 keeps, written under PED_DEPTH.
+#'   0 keeps the whole pedigree. NULL (default) writes nothing, so RENUMF90's default of 3
+#'   generations applies.
+#' @param inbreeding written under INBREEDING: TRUE or "pedigree" asks RENUMF90 to compute
+#'   inbreeding from the pedigree (for the inbreeding-adjusted A-inverse); a file name supplies
+#'   inbreeding coefficients. NULL (default) writes nothing; recent RENUMF90 versions compute
+#'   inbreeding by default (they write renf90.inb).
 #' @param snp_file genotype file written under SNP_FILE (inside the random-effect block). Leave
 #'   NULL for a pedigree-only model.
 #' @param missing_value value written as "OPTION missing <value>". Leave NULL to omit.
@@ -72,6 +90,8 @@
 #'                           animal             = list(col = 1, class = "alpha")),
 #'           random        = 1,          # the animal effect is column 1 (label can be anything)
 #'           optional      = "pe",
+#'           covariances_pe = diag(2) * 0.2,  # PE starting (co)variances
+#'           ped_depth     = 0,              # keep the whole pedigree
 #'           pedigree_file = "ponderosa.ped",
 #'           snp_file      = "ponderosa_bulls.geno",
 #'           covariances   = matrix(c(1, 0.1, 0.1, 1), 2, 2),
@@ -91,6 +111,10 @@ write_par <- function(file = NULL,
                       optional = NULL,
                       residual_variance = NULL,
                       covariances = NULL,
+                      covariances_pe = NULL,
+                      covariances_mpe = NULL,
+                      ped_depth = NULL,
+                      inbreeding = NULL,
                       snp_file = NULL,
                       missing_value = NULL,
                       options = NULL,
@@ -114,6 +138,31 @@ write_par <- function(file = NULL,
     stop(paste("File", file, "already exists. Set overwrite = TRUE to replace it."))
 
   n_traits <- length(traits)
+
+  # Pedigree depth, inbreeding and permanent-environment starting values (WP-1, WP-3)
+  if(!is.null(ped_depth) && (length(ped_depth) != 1 || is.na(suppressWarnings(as.integer(ped_depth))) ||
+                             as.integer(ped_depth) < 0 || ped_depth != as.integer(ped_depth)))
+    stop("'ped_depth' must be a whole number >= 0 (0 keeps the whole pedigree).")
+  if(isTRUE(inbreeding)) inbreeding <- "pedigree"
+  if(isFALSE(inbreeding)) inbreeding <- NULL
+  if(!is.null(inbreeding) && (!is.character(inbreeding) || length(inbreeding) != 1))
+    stop("'inbreeding' must be TRUE, \"pedigree\" or the name of a file with inbreeding coefficients.")
+  opt_words <- if(is.null(optional)) character(0) else unlist(strsplit(paste(optional, collapse = " "), "\\s+"))
+  if(!is.null(covariances_pe) && !"pe" %in% opt_words)
+    stop("'covariances_pe' needs a permanent-environment effect: add \"pe\" to 'optional'.")
+  if(!is.null(covariances_mpe) && !"mpe" %in% opt_words)
+    stop("'covariances_mpe' needs a maternal permanent-environment effect: add \"mpe\" to 'optional'.")
+  if("pe" %in% opt_words && is.null(covariances_pe))
+    warning("optional includes \"pe\" but 'covariances_pe' is not set, so RENUMF90 chooses the PE starting ",
+            "value; in BLUP with fixed variances that value enters the EBVs.", call. = FALSE)
+  if("mpe" %in% opt_words && is.null(covariances_mpe))
+    warning("optional includes \"mpe\" but 'covariances_mpe' is not set, so RENUMF90 chooses its starting value.",
+            call. = FALSE)
+  for(v in list(list("covariances_pe", covariances_pe), list("covariances_mpe", covariances_mpe))) {
+    x <- v[[2]]
+    if(!is.null(x) && !(length(x) == 1 && n_traits == 1) && !(is.matrix(x) && all(dim(x) == n_traits)))
+      stop("'", v[[1]], "' must be a number (one trait) or an n_traits x n_traits matrix.")
+  }
 
   ## Format a scalar/vector/matrix (co)variance as one line per matrix row
   var_lines <- function(x) {
@@ -184,7 +233,11 @@ write_par <- function(file = NULL,
       if(!is.null(optional)) lines <- c(lines, "OPTIONAL", paste(optional, collapse = " "))
       lines <- c(lines, "FILE", pedigree_file, "FILE_POS", paste(pedigree_pos, collapse = " "))  # separate pedigree block
       if(!is.null(snp_file))    { lines <- c(lines, "SNP_FILE", snp_file); snp_done <- TRUE }
+      if(!is.null(ped_depth))     lines <- c(lines, "PED_DEPTH", as.integer(ped_depth))
+      if(!is.null(inbreeding))    lines <- c(lines, "INBREEDING", inbreeding)
       if(!is.null(covariances))   lines <- c(lines, "(CO)VARIANCES", var_lines(covariances))
+      if(!is.null(covariances_pe))  lines <- c(lines, "(CO)VARIANCES_PE", var_lines(covariances_pe))
+      if(!is.null(covariances_mpe)) lines <- c(lines, "(CO)VARIANCES_MPE", var_lines(covariances_mpe))
     }
   }
 

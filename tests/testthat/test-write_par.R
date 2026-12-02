@@ -96,7 +96,7 @@ test_that("'comment' overrides the label on the EFFECT line", {
 })
 
 test_that("multi-trait: matrix variances, per-trait columns, OPTIONAL and (CO)VARIANCES", {
-  res <- write_par(
+  expect_warning(res <- write_par(
     file = tempfile(fileext = ".par"), datafile = "act.csv", traits = c(6, 7),
     residual_variance = matrix(c(1, 0, 0, 1), 2, 2),
     effects = list(cg     = list(col = 5, class = "alpha"),
@@ -104,7 +104,7 @@ test_that("multi-trait: matrix variances, per-trait columns, OPTIONAL and (CO)VA
     random = 1, optional = "pe", pedigree_file = "p.ped",
     snp_file = "g.geno", covariances = matrix(c(1, 0.1, 0.1, 1), 2, 2),
     options = "cat 0 0"
-  )
+  ), "covariances_pe")                                          # PE without a starting value (WP-3)
   expect_identical(res[match("TRAITS", res) + 1], "6 7")
   rv <- match("RESIDUAL_VARIANCE", res)
   expect_identical(res[c(rv + 1, rv + 2)], c("1 0", "0 1"))   # one matrix row per line
@@ -160,4 +160,31 @@ test_that("refuses to overwrite an existing file unless overwrite = TRUE", {
   res <- write_par(file = tmp, datafile = "d", traits = 1, residual_variance = 1,
                    effects = list(a = list(col = 1, class = "numer")), overwrite = TRUE)
   expect_true("DATAFILE" %in% res)
+})
+
+test_that("ped_depth, inbreeding and PE / MPE (co)variances are written in the pedigree block (WP-1, WP-3)", {
+  args <- list(file = tempfile(fileext = ".par"), datafile = "d.txt", traits = 3, residual_variance = 0.5,
+               effects = list(cg = list(col = 2, class = "alpha"), animal = list(col = 1, class = "alpha")),
+               random = 1, pedigree_file = "p.ped", covariances = 0.3)
+  base <- do.call(write_par, args)
+  expect_false(any(c("PED_DEPTH", "INBREEDING", "(CO)VARIANCES_PE") %in% base))   # default: renumf90's own
+  res <- do.call(write_par, c(args, list(overwrite = TRUE, snp_file = "g.geno", ped_depth = 0, inbreeding = TRUE,
+                                         optional = "pe mpe", covariances_pe = 0.15, covariances_mpe = 0.05)))
+  blk <- res[match("FILE", res):length(res)]
+  expect_identical(blk, c("FILE", "p.ped", "FILE_POS", "1 2 3 0 0", "SNP_FILE", "g.geno", "PED_DEPTH", "0",
+                          "INBREEDING", "pedigree", "(CO)VARIANCES", "0.3", "(CO)VARIANCES_PE", "0.15",
+                          "(CO)VARIANCES_MPE", "0.05"))
+})
+
+test_that("write_par checks the new arguments", {
+  args <- list(file = tempfile(fileext = ".par"), datafile = "d.txt", traits = c(3, 4), residual_variance = diag(2),
+               effects = list(animal = list(col = 1, class = "alpha")), random = 1, pedigree_file = "p.ped")
+  expect_error(do.call(write_par, c(args, list(ped_depth = -1))), "ped_depth")
+  expect_error(do.call(write_par, c(args, list(ped_depth = 1.5))), "ped_depth")
+  expect_error(do.call(write_par, c(args, list(covariances_pe = diag(2)))), "add \"pe\"")
+  expect_error(do.call(write_par, c(args, list(optional = "pe", covariances_pe = 0.2))), "n_traits x n_traits")
+  ok <- do.call(write_par, c(args, list(optional = "pe", covariances_pe = diag(2) * 0.2)))
+  i <- match("(CO)VARIANCES_PE", ok); expect_identical(ok[c(i + 1, i + 2)], c("0.2 0", "0 0.2"))
+  expect_identical(do.call(write_par, c(args, list(overwrite = TRUE, inbreeding = "f.txt")))[
+    match("INBREEDING", do.call(write_par, c(args, list(overwrite = TRUE, inbreeding = "f.txt")))) + 1], "f.txt")
 })

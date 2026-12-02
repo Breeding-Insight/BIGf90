@@ -17,6 +17,10 @@ write_par(
   optional = NULL,
   residual_variance = NULL,
   covariances = NULL,
+  covariances_pe = NULL,
+  covariances_mpe = NULL,
+  ped_depth = NULL,
+  inbreeding = NULL,
   snp_file = NULL,
   missing_value = NULL,
   options = NULL,
@@ -61,6 +65,23 @@ scalar for one trait, or a matrix for multi-trait (one row per line).}
 \item{covariances}{starting (co)variance for the random effect, written under (CO)VARIANCES.
 Scalar or matrix. NULL to omit.}
 
+\item{covariances_pe}{starting (co)variance of the permanent-environment effect, written under
+(CO)VARIANCES_PE (scalar, or an n_traits x n_traits matrix). Needs \code{optional} to include
+"pe". Without it RENUMF90 chooses the PE starting value itself, and in BLUP with fixed variances
+that value enters the EBVs, so a warning is given.}
+
+\item{covariances_mpe}{as \code{covariances_pe}, for the maternal permanent-environment effect
+(\code{optional} including "mpe"), written under (CO)VARIANCES_MPE.}
+
+\item{ped_depth}{number of generations of ancestors RENUMF90 keeps, written under PED_DEPTH.
+0 keeps the whole pedigree. NULL (default) writes nothing, so RENUMF90's default of 3
+generations applies.}
+
+\item{inbreeding}{written under INBREEDING: TRUE or "pedigree" asks RENUMF90 to compute
+inbreeding from the pedigree (for the inbreeding-adjusted A-inverse); a file name supplies
+inbreeding coefficients. NULL (default) writes nothing; recent RENUMF90 versions compute
+inbreeding by default (they write renf90.inb).}
+
 \item{snp_file}{genotype file written under SNP_FILE (inside the random-effect block). Leave
 NULL for a pedigree-only model.}
 
@@ -102,8 +123,13 @@ or its label. Because RENUMF90 requires RANDOM to directly follow its effect, th
 is always written last (it is moved to the end automatically, with a message, if you list it
 earlier). RANDOM (with \code{random_type}) and an optional OPTIONAL line (e.g.
 \code{optional = "pe"} for a permanent-environment / repeatability term) belong to that effect
-block; they are followed by the separate pedigree block FILE / FILE_POS, then an optional
-SNP_FILE and an optional (CO)VARIANCES block. The order of OPTION lines is irrelevant to RENUMF90.
+block; they are followed by the separate pedigree block FILE / FILE_POS, then optional
+SNP_FILE, PED_DEPTH and INBREEDING lines and the (CO)VARIANCES, (CO)VARIANCES_PE and
+(CO)VARIANCES_MPE blocks. The order of OPTION lines is irrelevant to RENUMF90.
+
+Pedigree depth: unless \code{ped_depth} is given, nothing is written and RENUMF90 uses its
+default, which keeps only 3 generations of ancestors above the animals with records (and
+genotypes). Set \code{ped_depth = 0} to keep the whole pedigree.
 }
 \examples{
 \dontrun{
@@ -119,6 +145,8 @@ write_par(file     = "act.par",
                           animal             = list(col = 1, class = "alpha")),
           random        = 1,          # the animal effect is column 1 (label can be anything)
           optional      = "pe",
+          covariances_pe = diag(2) * 0.2,  # PE starting (co)variances
+          ped_depth     = 0,              # keep the whole pedigree
           pedigree_file = "ponderosa.ped",
           snp_file      = "ponderosa_bulls.geno",
           covariances   = matrix(c(1, 0.1, 0.1, 1), 2, 2),
