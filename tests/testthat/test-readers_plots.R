@@ -1,0 +1,69 @@
+# Tests for clean_ebvs(), the postGSf90 file readers and the GWAS plot statistics (review finding PK-1).
+
+in_tmp <- function(code) { d <- tempfile(); dir.create(d); old <- setwd(d); on.exit(setwd(old), add = TRUE); force(code) }
+
+test_that("clean_ebvs maps renumbered levels back to the original IDs", {
+  in_tmp({
+    writeLines(c(" trait/effect level  solution", "1 1 1 0.5", "1 2 1 0.10", "1 2 2 -0.20", "1 2 3 0.30"),
+               "solutions")
+    writeLines(c("A01 0.00 2", "A02 0.00 3", "A03 0.25 1"), "renf90.inb")   # original id, F, renumbered id
+    out <- suppressMessages(utils::capture.output(e <- clean_ebvs(2, "ebv.txt")))
+    expect_identical(e$ID, c("A01", "A02", "A03"))
+    expect_equal(e$EBV, c(-0.20, 0.30, 0.10))                               # effect 1 solutions not mixed in
+    expect_true(file.exists("ebv.txt"))
+    expect_error(clean_ebvs(5, "x.txt"), "No solutions found for effect 5")
+  })
+})
+
+test_that("clean_ebvs gives one EBV column per trait in multi-trait models", {
+  in_tmp({
+    writeLines(c(" trait/effect level  solution", "1 2 1 0.1", "1 2 2 0.2", "2 2 1 1.1", "2 2 2 1.2"), "solutions")
+    writeLines(c("X 0 1", "Y 0 2"), "renf90.inb")
+    utils::capture.output(e <- clean_ebvs(2, "ebv.txt", multivariate = 2, trait_names = c("bw", "ww")))
+    expect_identical(names(e), c("ID", "bw", "ww"))
+    expect_equal(e$ww, c(1.1, 1.2))
+  })
+})
+
+test_that(".read_snp_sol reads files with and without the postGSf90 header line", {
+  rows <- c("1 2 1 1 100 0.010 1.0 0.20 0.0004", "1 2 2 1 200 -0.020 1.1 0.30 0.0004")
+  a <- tempfile(); writeLines(rows, a)
+  b <- tempfile(); writeLines(c("trait effect snp chr pos snp_effect weight var_exp var_a_hat", rows), b)
+  ra <- .read_snp_sol(a); rb <- .read_snp_sol(b)
+  expect_identical(ra, rb)
+  expect_identical(names(ra), c("trait", "effect", "snp", "chr", "pos", "snp_effect", "weight",
+                                "variance_explained", "var_a_hat"))
+  expect_equal(ra$snp_effect, c(0.01, -0.02))
+})
+
+test_that(".read_windows takes the chromosome and the window midpoint", {
+  f <- tempfile()
+  writeLines(c("1 2 1 10 10 1_1000 1_9000 0.5", "1 2 11 20 10 2_500 2_1500 1.5"), f)
+  w <- .read_windows(f)
+  expect_equal(w$chr, c(1, 2)); expect_equal(w$pos, c(5000, 1000)); expect_equal(w$variance_explained, c(0.5, 1.5))
+})
+
+test_that("chi-square, lambda and FDR helpers give known values", {
+  d <- data.frame(snp_effect = c(2, 1), var_a_hat = c(1, 4))
+  expect_equal(.snp_chisq(d), c(4, 0.25))
+  expect_error(.snp_chisq(data.frame(snp_effect = 1, var_a_hat = 0)), "No p-values available")
+  expect_equal(.lambda_gc(rep(stats::qchisq(0.5, 1), 5)), 1)
+  p <- c(0.001, 0.008, 0.039, 0.041, 0.6)                  # BH at q = 0.05: p(i) <= i/5 * 0.05 -> 0.008
+  expect_equal(.fdr_threshold(p, 0.05), 0.008)
+  expect_true(is.na(.fdr_threshold(c(0.5, 0.9), 0.05)))
+})
+
+test_that("manhattan_plot and qq_plot compute -log10(p) and lambda from snp_sol", {
+  set.seed(2)
+  n <- 400
+  d <- data.frame(trait = 1, effect = 2, snp = seq_len(n), chr = rep(1:4, each = n / 4),
+                  pos = rep(seq_len(n / 4) * 1000, 4), snp_effect = stats::rnorm(n), weight = 1,
+                  variance_explained = stats::runif(n), var_a_hat = 1)
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
+  m <- manhattan_plot(d, statistic = "pvalue")
+  expect_equal(m$y[order(m$x_cum)], -log10(stats::pchisq(d$snp_effect^2, 1, lower.tail = FALSE)), tolerance = 1e-12)
+  v <- manhattan_plot(d)                                     # variance explained
+  expect_equal(sort(v$y), sort(d$variance_explained))
+  q <- suppressMessages(qq_plot(d))
+  expect_equal(q$lambda, round(stats::median(d$snp_effect^2) / stats::qchisq(0.5, 1), 3), tolerance = 1e-3)
+})
