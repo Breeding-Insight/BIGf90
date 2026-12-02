@@ -64,11 +64,11 @@
 
 # The animal effect's number in the model is `animal_effect` everywhere. The 1.0 names
 # (random_effect_col in run_cva and clean_ebvs, random_effect in calc_h2 and mcmc_diagnostics)
-# still work with a warning; they will be removed in BIGf90 2.0.
+# still work with a warning; they will be removed in BIGf90 2.0.0.
 #' @noRd
 .deprecated_arg <- function(old_value, old_name, new_name = "animal_effect", fun) {
   warning(fun, "(): argument '", old_name, "' is deprecated; use '", new_name,
-          "'. The old name will be removed in BIGf90 2.0.", call. = FALSE)
+          "'. The old name will be removed in BIGf90 2.0.0.", call. = FALSE)
   old_value
 }
 
@@ -223,11 +223,17 @@ create_cv_datasets <- function(run, fold, data_frame, dir_path, renf90, renf90_p
 utils::globalVariables(c("V1", "V2", "V3", "V4", "trait.effect"))
 
 .onAttach <- function(libname, pkgname){
+  # The BIGf90 reference comes from inst/CITATION, so its version and year follow DESCRIPTION
+  # (read here directly, which also works under devtools::load_all()).
+  fallback <- function(...) paste0("BIGf90: R package version ", utils::packageVersion(pkgname),
+                                   ", https://github.com/Breeding-Insight/BIGf90")
+  ref <- tryCatch({
+    meta <- as.list(read.dcf(system.file("DESCRIPTION", package = pkgname))[1, ])
+    format(utils::readCitationFile(system.file("CITATION", package = pkgname), meta = meta), style = "text")
+  }, error = fallback, warning = fallback)
   msg <- paste0("\nBIGf90 is a wrapper package for BLUPf90 family of programs, please use the following citations:\n\n",
  "BIGf90 Reference: \n",
-  "Chinchilla-Vargas J, Taniguti C, Sandercock A, Breeding Insight Team (2024). BIGf90:
-  Breeding Insight Genomics R front face to blupf90 modules. R package version 1.0.0,
-  https://github.com/Breeding-Insight/BIGf90 \n\n",
+  paste(ref, collapse = "\n"), "\n\n",
   "BLUPF90 Reference: \n",
   "Misztal, I., S. Tsuruta, D.A.L. Lourenco, I. Aguilar, A. Legarra, and Z. Vitezica. 2014.\n",
   "Manual for BLUPF90 family of programs: http://nce.ads.uga.edu/wiki/lib/exe/fetch.php?media=blupf90_all2.pdf \n\n",

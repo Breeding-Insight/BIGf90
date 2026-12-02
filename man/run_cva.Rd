@@ -27,7 +27,7 @@ run_cva(
 \item{missing_value_code}{code used in the .par file after OPTION MISSING to indicate missing phenotype, if this option is no use, this value must be 0.}
 
 \item{animal_effect}{the effect number of the animal effect: the number under RANDOM_GROUP in renf90.par,
-not a data-file column. Called \code{random_effect_col} before 1.0.2.}
+not a data-file column. Called \code{random_effect_col} before 1.1.0.}
 
 \item{h2}{estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
 \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.}
@@ -61,14 +61,14 @@ holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is i
 \item{verbose}{logical defining if information will be printed on the console}
 
 \item{random_effect_col}{deprecated name of \code{animal_effect}; still accepted with a warning, and
-removed in BIGf90 2.0.}
+removed in BIGf90 2.0.0.}
 }
 \value{
 (invisibly) a list with \code{summary} (averages over runs) and \code{runs} (one row per run),
 data frames of predictive ability, dispersion (b1), mean bias and accuracy of the ebvs (per trait when
 multivariate > 1), and \code{file}, the path of the results file. The same tables are written to
 \code{output_table_name} in \code{output_files_dir} (space-separated, with the parameters used). Versions
-before 1.0.2 labelled the dispersion slope "bias" and returned nothing.
+before 1.1.0 labelled the dispersion slope "bias" and returned nothing.
 }
 \description{
 This function runs a K-fold cross-validation analysis (CVA) using blupf90 modules.

@@ -51,7 +51,7 @@ test_that("a covariance stored in both triangles is counted once", {
   expect_equal(calc_h2(2, d, from_postmean = FALSE, verbose = FALSE)$h2, mean(willham(V)))
 })
 
-test_that("permanent-environment model: PE variance is in sigma_p, result unchanged from v1.0.2", {
+test_that("permanent-environment model: PE variance is in sigma_p, result unchanged from 1.0.0", {
   V <- chain(c(0.30, 0.15, 0.55)); d <- tempfile(); dir.create(d)
   write_gibbs_samples(file.path(d, "gibbs_samples"), c("1 2 2 1 1", "2 3 3 1 1", "3 0 0 1 1"), V,
                       seq(1001, length.out = nrow(V)))

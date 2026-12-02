@@ -21,7 +21,7 @@
 #'
 #' @param animal_effect the effect number of the additive (animal) genetic effect: the number
 #'   under RANDOM_GROUP in renf90.par, as in \code{\link{run_cva}} and \code{\link{clean_ebvs}}.
-#'   Called \code{random_effect} before 1.0.2.
+#'   Called \code{random_effect} before 1.1.0.
 #' @param input_files_dir directory holding the postmean / gibbs_samples file. Defaults to ".".
 #' @param from_postmean logical (default TRUE); if TRUE read postgibbsf90's posterior
 #'   means (postmean), if FALSE read the gibbsf90+ samples (gibbs_samples) directly.
@@ -33,7 +33,7 @@
 #'   effects of a record belong to the same animal, or to 0 to leave covariances out.
 #' @param verbose logical; if TRUE prints the variance components and h2.
 #' @param random_effect deprecated name of \code{animal_effect}; still accepted with a warning, and
-#'   removed in BIGf90 2.0.
+#'   removed in BIGf90 2.0.0.
 #'
 #' @return (invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2),
 #'   \code{h2_median}, \code{h2_hpd_low} and \code{h2_hpd_high} (95% highest posterior

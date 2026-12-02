@@ -18,7 +18,7 @@ clean_ebvs(
 }
 \arguments{
 \item{animal_effect}{the effect number of the animal effect (the number used under RANDOM_GROUP in
-renf90.par, not a data-file column). Called \code{random_effect_col} before 1.0.2.}
+renf90.par, not a data-file column). Called \code{random_effect_col} before 1.1.0.}
 
 \item{solutions_output_name}{name for the output file, written in \code{output_files_dir} (an absolute
 path is used as is). This field should be in quotes "".}
@@ -42,7 +42,7 @@ renf90.inb). Defaults to the current folder.}
 (blupf90+); use "final_solutions" for gibbsf90+ with OPTION solution mean.}
 
 \item{random_effect_col}{deprecated name of \code{animal_effect}; still accepted with a warning, and
-removed in BIGf90 2.0.}
+removed in BIGf90 2.0.0.}
 }
 \value{
 (invisibly) the data frame written: ID and EBV(s), plus SE and REL columns (SE_\if{html}{\out{<trait>}}, REL_\if{html}{\out{<trait>}}

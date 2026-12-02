@@ -20,9 +20,9 @@
 #'
 #' @param missing_value_code code used in the .par file after OPTION MISSING to indicate missing phenotype, if this option is no use, this value must be 0.
 #' @param animal_effect the effect number of the animal effect: the number under RANDOM_GROUP in renf90.par,
-#'   not a data-file column. Called \code{random_effect_col} before 1.0.2.
+#'   not a data-file column. Called \code{random_effect_col} before 1.1.0.
 #' @param random_effect_col deprecated name of \code{animal_effect}; still accepted with a warning, and
-#'   removed in BIGf90 2.0.
+#'   removed in BIGf90 2.0.0.
 #' @param h2 estimate of narrow-sense heritabilty. Used to calculate accuracy of ebvs. A single value when
 #'   \code{multivariate = 1}; a vector with one value per trait (in trait order) when \code{multivariate > 1}.
 #' @param num_runs Number of independent cross-validation runs to be performed.
@@ -46,7 +46,7 @@
 #'   data frames of predictive ability, dispersion (b1), mean bias and accuracy of the ebvs (per trait when
 #'   multivariate > 1), and \code{file}, the path of the results file. The same tables are written to
 #'   \code{output_table_name} in \code{output_files_dir} (space-separated, with the parameters used). Versions
-#'   before 1.0.2 labelled the dispersion slope "bias" and returned nothing.
+#'   before 1.1.0 labelled the dispersion slope "bias" and returned nothing.
 #' @import dplyr
 #' @examples
 #' ## CVA with 5 independent runs dividing the data into 10 folds.

@@ -59,7 +59,7 @@ BIGf90 development is supported by Breeding Insight, a USDA-funded initiative ba
 
 If you use BIGf90 in your research, please cite both the package and the BLUPf90 programs:
 
-**BIGf90:** Chinchilla-Vargas J, Taniguti C, Sandercock A, Breeding Insight Team (2024). BIGf90: Breeding Insight Genomics R front face to blupf90 modules. R package version 0.5.0, https://github.com/Breeding-Insight/BIGf90
+**BIGf90:** Chinchilla-Vargas J, Taniguti C, Sandercock A, Breeding Insight Team (2026). BIGf90: Interface to the 'BLUPF90' Programs for Genomic Evaluation and Cross-Validation. R package version 1.1.0, https://github.com/Breeding-Insight/BIGf90. `citation("BIGf90")` gives the reference for the version you have installed.
 
 **BLUPF90:** Misztal, I., S. Tsuruta, D.A.L. Lourenco, I. Aguilar, A. Legarra, and Z. Vitezica. 2014. Manual for BLUPF90 family of programs. http://nce.ads.uga.edu/wiki/lib/exe/fetch.php?media=blupf90_all2.pdf
 

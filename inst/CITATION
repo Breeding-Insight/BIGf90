@@ -1,3 +1,6 @@
+# Year of this version: its CRAN publication date, else the Date field, else the current year.
+year <- sub("-.*", "", c(meta$`Date/Publication`, meta$Date, format(Sys.Date(), "%Y"))[1])
+
 bibentry(
   bibtype  = "Manual",
   title    = "BIGf90: Interface to the 'BLUPF90' Programs for Genomic Evaluation and Cross-Validation",
@@ -7,7 +10,7 @@ bibentry(
     person(given = "Alexander M.", family = "Sandercock", role = c("aut"), comment = c(ORCID = "0000-0001-6897-1856")),
     person(given = "Breeding Insight Team", role = "aut")
   ),
-  year     = "2024",
+  year     = year,
   note     = sprintf("R package version %s", meta$Version),
   url      = "https://github.com/Breeding-Insight/BIGf90"
 )

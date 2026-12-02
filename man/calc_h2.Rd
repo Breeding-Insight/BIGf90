@@ -18,7 +18,7 @@ calc_h2(
 \arguments{
 \item{animal_effect}{the effect number of the additive (animal) genetic effect: the number
 under RANDOM_GROUP in renf90.par, as in \code{\link{run_cva}} and \code{\link{clean_ebvs}}.
-Called \code{random_effect} before 1.0.2.}
+Called \code{random_effect} before 1.1.0.}
 
 \item{input_files_dir}{directory holding the postmean / gibbs_samples file. Defaults to ".".}
 
@@ -37,7 +37,7 @@ effects of a record belong to the same animal, or to 0 to leave covariances out.
 \item{verbose}{logical; if TRUE prints the variance components and h2.}
 
 \item{random_effect}{deprecated name of \code{animal_effect}; still accepted with a warning, and
-removed in BIGf90 2.0.}
+removed in BIGf90 2.0.0.}
 }
 \value{
 (invisibly) a list with \code{h2}, \code{h2_sd} (posterior SD of h2),

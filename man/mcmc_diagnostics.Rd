@@ -24,7 +24,7 @@ mcmc_diagnostics(
 \item{animal_effect}{the effect number of the additive (animal) genetic effect (the number
 under RANDOM_GROUP in renf90.par), used to label the genetic variance and derive
 heritability. NULL skips the labelling / heritability (diagnostics still run on the raw
-components). Called \code{random_effect} before 1.0.2.}
+components). Called \code{random_effect} before 1.1.0.}
 
 \item{source}{which sample file to read: "gibbs" (default, gibbsf90+
 \code{gibbs_samples}) or "postgibbs" (postgibbsf90 \code{postgibbs_samples}).}
@@ -38,7 +38,7 @@ in the phenotypic variance used for heritability; default 1 (Willham 1972). See
 \code{\link{calc_h2}}, which uses the same calculation.}
 
 \item{output_files_dir}{directory for the PDF and text outputs. NULL uses
-\code{input_files_dir}. Called \code{output_dir} before 1.0.2.}
+\code{input_files_dir}. Called \code{output_dir} before 1.1.0.}
 
 \item{separate_plots}{logical (default FALSE); if TRUE, also write each diagnostic set
 (trace/density, autocorrelation, Geweke, normal-QQ) to its own file, in addition to the
@@ -50,7 +50,7 @@ combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
 \item{verbose}{logical; if TRUE prints the verdict, suggested settings and paths.}
 
 \item{random_effect, output_dir}{deprecated names of \code{animal_effect} and
-\code{output_files_dir}; still accepted with a warning, and removed in BIGf90 2.0.}
+\code{output_files_dir}; still accepted with a warning, and removed in BIGf90 2.0.0.}
 }
 \value{
 (invisibly) a list with: \code{table} (the per-parameter data frame:

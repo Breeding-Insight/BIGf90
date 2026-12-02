@@ -142,8 +142,8 @@ list.files(toy, recursive = TRUE)
 Two "animal" indices, easy to mix up: in write_par() below, random is the animal
 effect's **column in the data file**; in calc_h2() / mcmc_diagnostics() / clean_ebvs() /
 run_cva(), animal_effect is its **number in the model**. These are usually different
-values. (Before 1.0.2 animal_effect was called random_effect_col or random_effect; the
-old names still work with a warning until 2.0.)
+values. (Before 1.1.0 animal_effect was called random_effect_col or random_effect; the
+old names still work with a warning until 2.0.0.)
 
 # Prepare inputs
 
@@ -369,7 +369,7 @@ cv_results.txt reports, using the phenotype corrected for fixed effects (y\*):
 **predictive ability** = cor(y\*, ebv^), **dispersion (b1)** = the slope of the regression
 of y\* on ebv^ (1 = no dispersion bias; below 1 the ebvs are over-dispersed), **mean bias**
 = the mean of y\* minus ebv^ over validation records (0 = no level bias), and **accuracy** =
-predictive ability / sqrt(h2). Versions before 1.0.2 called the dispersion slope "bias".
+predictive ability / sqrt(h2). Versions before 1.1.0 called the dispersion slope "bias".
 
 The toy data's cv_results.txt (2 runs x 5 folds, h2 from the Gibbs run above):
 

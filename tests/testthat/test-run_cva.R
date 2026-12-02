@@ -1,4 +1,4 @@
-# Regression tests for the cross-validation fixes in 1.0.1 (review findings CV-1, CV-2 and CV-4).
+# Regression tests for the cross-validation fixes in 1.1.0 (review findings CV-1, CV-2 and CV-4).
 # The end-to-end tests run run_cva() against fake blupf90+/predictf90 programs written in R
 # (helper-fake_bf90.R), so they need Rscript on the PATH and a Unix-like system.
 

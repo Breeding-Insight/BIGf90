@@ -21,7 +21,7 @@
 #' same run (e.g. AI-REML in blupf90+), pass the estimate as \code{sigma_a}.
 #'
 #' @param animal_effect the effect number of the animal effect (the number used under RANDOM_GROUP in
-#'   renf90.par, not a data-file column). Called \code{random_effect_col} before 1.0.2.
+#'   renf90.par, not a data-file column). Called \code{random_effect_col} before 1.1.0.
 #' @param solutions_output_name name for the output file, written in \code{output_files_dir} (an absolute
 #'   path is used as is). This field should be in quotes "".
 #' @param multivariate number of traits in the model. Default 1 gives the single-trait output (ID, EBV). A value
@@ -37,7 +37,7 @@
 #' @param solutions_file name of the solutions file in \code{input_files_dir}. Defaults to "solutions"
 #'   (blupf90+); use "final_solutions" for gibbsf90+ with OPTION solution mean.
 #' @param random_effect_col deprecated name of \code{animal_effect}; still accepted with a warning, and
-#'   removed in BIGf90 2.0.
+#'   removed in BIGf90 2.0.0.
 #' @return (invisibly) the data frame written: ID and EBV(s), plus SE and REL columns (SE_<trait>, REL_<trait>
 #'   for multi-trait) when the solutions have standard errors. Its attribute \code{"file"} is the path of the
 #'   space-separated output file.
