@@ -41,10 +41,10 @@ formula). NULL uses the program default.}
 blupf90+ and postGSf90 steps of the FIRST iteration so exact-GWAS p-values are
 produced (snp_sol column var_a_hat), enabling p-value Manhattan and QQ plots. Slower
 and memory-heavy. The p-values always come from iteration 1 (ssGBLUP, equal SNP
-weights): the chi-square null of Aguilar et al. (2019) holds for unweighted
-ssGBLUP, while the weights of later iterations are estimated from the same data and
-favour the SNPs that are then tested, which makes their p-values too small. They are
-returned in \code{snp_pvalues} and kept in snp_sol_iter1.}
+weights), the model the chi-square test of Aguilar et al. (2019) is derived for. In
+later iterations G is weighted by SNP effects estimated from the same data, so the
+test statistic no longer has that null distribution and its p-values are not
+calibrated. They are returned in \code{snp_pvalues} and kept in snp_sol_iter1.}
 
 \item{return_iteration}{which iteration's SNP solutions to return. NULL = last.}
 

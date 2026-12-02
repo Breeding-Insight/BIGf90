@@ -31,10 +31,10 @@
 #'   blupf90+ and postGSf90 steps of the FIRST iteration so exact-GWAS p-values are
 #'   produced (snp_sol column var_a_hat), enabling p-value Manhattan and QQ plots. Slower
 #'   and memory-heavy. The p-values always come from iteration 1 (ssGBLUP, equal SNP
-#'   weights): the chi-square null of Aguilar et al. (2019) holds for unweighted
-#'   ssGBLUP, while the weights of later iterations are estimated from the same data and
-#'   favour the SNPs that are then tested, which makes their p-values too small. They are
-#'   returned in \code{snp_pvalues} and kept in snp_sol_iter1.
+#'   weights), the model the chi-square test of Aguilar et al. (2019) is derived for. In
+#'   later iterations G is weighted by SNP effects estimated from the same data, so the
+#'   test statistic no longer has that null distribution and its p-values are not
+#'   calibrated. They are returned in \code{snp_pvalues} and kept in snp_sol_iter1.
 #' @param return_iteration which iteration's SNP solutions to return. NULL = last.
 #' @param verbose logical; if TRUE prints progress and the program logs.
 #'
@@ -139,9 +139,10 @@ run_gwas <- function(path_2_execs,
   if(!is.null(windows_snp))  postgs_par <- c(postgs_par, paste("OPTION windows_variance", windows_snp))
   if(!is.null(which_weight)) postgs_par <- c(postgs_par, paste("OPTION which_weight", which_weight))
   writeLines(blup_par, "blup.par"); writeLines(postgs_par, "postgs.par")
-  # p-values (GW-1): only in iteration 1, where G is unweighted and the chi-square(1) null of
-  # Aguilar et al. (2019) holds. Later iterations weight G by SNP effects estimated from the same
-  # data, which favours the SNPs then tested and makes their p-values too small.
+  # p-values (GW-1): only in iteration 1, where G is unweighted, the model the chi-square(1) test of
+  # Aguilar et al. (2019) is derived for. Later iterations weight G by SNP effects estimated from the
+  # same data, so the statistic no longer has that null distribution (on simulated data with 10 QTL
+  # their p-values were more conservative than iteration 1's: no QTL detected instead of 2).
   if(snp_pvalue) {
     writeLines(add_opt(blup_par, "snp_p_value"), "blup_pvalue.par")               # store MME-inverse elements
     writeLines(add_opt(postgs_par, "snp_p_value"), "postgs_pvalue.par")           # p-values from them
