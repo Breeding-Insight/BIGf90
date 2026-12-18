@@ -48,7 +48,8 @@
 #'   in the phenotypic variance used for heritability; default 1 (Willham 1972). See
 #'   \code{\link{calc_h2}}, which uses the same calculation.
 #' @param output_files_dir directory for the PDF and text outputs. NULL uses
-#'   \code{input_files_dir}. Called \code{output_dir} before 1.1.0.
+#'   \code{input_files_dir}. Created if it does not exist; files of an earlier run there are
+#'   overwritten. Called \code{output_dir} before 1.1.0.
 #' @param separate_plots logical (default FALSE); if TRUE, also write each diagnostic set
 #'   (trace/density, autocorrelation, Geweke, normal-QQ) to its own file, in addition to the
 #'   combined \code{mcmc_diagnostics.pdf}, for publication or other single-panel use.
@@ -126,6 +127,9 @@ mcmc_diagnostics <- function(input_files_dir = ".",
   V <- g$values; desc <- g$desc
   rounds <- g$rounds
   if (nrow(V) < 10) stop("Too few samples (", nrow(V), ") for diagnostics.")
+  # Create the output folder now, before the work: it used to fail only when writing the text
+  # file at the end (review finding MD-9). Not earlier, so a wrong input_files_dir creates nothing.
+  if (!dir.exists(output_files_dir)) dir.create(output_files_dir, recursive = TRUE)
 
   ## ---- derived heritability + drop constant columns ------------------------
   # Same calculation as calc_h2() (MD-3): sigma2_p = variances of every random effect and the residual of

@@ -38,7 +38,8 @@ in the phenotypic variance used for heritability; default 1 (Willham 1972). See
 \code{\link{calc_h2}}, which uses the same calculation.}
 
 \item{output_files_dir}{directory for the PDF and text outputs. NULL uses
-\code{input_files_dir}. Called \code{output_dir} before 1.1.0.}
+\code{input_files_dir}. Created if it does not exist; files of an earlier run there are
+overwritten. Called \code{output_dir} before 1.1.0.}
 
 \item{separate_plots}{logical (default FALSE); if TRUE, also write each diagnostic set
 (trace/density, autocorrelation, Geweke, normal-QQ) to its own file, in addition to the

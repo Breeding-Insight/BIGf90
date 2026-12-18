@@ -68,3 +68,21 @@ test_that("Heidelberger-Welch and cross-correlations are reported, and no Rplots
   txt <- readLines(r$stats_file)
   expect_true(any(grepl("Cross-correlations", txt)) && any(grepl("Bonferroni", txt)))
 })
+
+test_that("a missing output folder is created; a wrong input folder creates nothing (MD-9)", {
+  skip_if_not_installed("coda")
+  set.seed(5); n <- 500
+  V <- cbind(rgamma(n, 300, 1000), rgamma(n, 100, 1000), rgamma(n, 200, 1000), rgamma(n, 600, 1000))
+  d <- tempfile(); dir.create(d)
+  write_gibbs_samples(file.path(d, "gibbs_samples"), desc4, V, seq(20010, by = 10, length.out = n))
+  out <- file.path(tempfile(), "diagnostics")
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
+  r <- suppressWarnings(suppressMessages(mcmc_diagnostics(input_files_dir = d, animal_effect = 3, verbose = FALSE,
+                                                          output_files_dir = out)))
+  expect_true(file.exists(file.path(out, "mcmc_diagnostics.txt")))
+  expect_true(file.exists(file.path(out, "mcmc_diagnostics.pdf")))
+  never <- file.path(tempfile(), "never")
+  expect_error(suppressWarnings(mcmc_diagnostics(input_files_dir = file.path(d, "nope"), animal_effect = 3,
+                                                 verbose = FALSE, output_files_dir = never)))
+  expect_false(dir.exists(never))
+})
