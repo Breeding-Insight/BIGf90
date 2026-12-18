@@ -51,10 +51,12 @@
 #'   permanent-environment / repeatability term). NULL to omit.
 #' @param residual_variance starting residual (co)variance written under RESIDUAL_VARIANCE. A
 #'   scalar for one trait, or an n_traits x n_traits matrix for multi-trait (one row per line). It
-#'   must be symmetric and positive definite.
+#'   must be symmetric and positive definite. A covariance that starts at 0 might not be estimated by
+#'   the BLUPF90 programs, so a 0 off the diagonal gives a warning (in any of the matrices).
 #' @param covariances starting (co)variance for the random effect, written under (CO)VARIANCES.
 #'   Scalar or square matrix (n_traits rows, or a multiple of it for correlated effects such as
-#'   direct + maternal), symmetric and positive definite. NULL to omit.
+#'   direct + maternal), symmetric and positive definite; a covariance of 0 gives a warning (see
+#'   \code{residual_variance}). NULL to omit.
 #' @param covariances_pe starting (co)variance of the permanent-environment effect, written under
 #'   (CO)VARIANCES_PE (scalar, or an n_traits x n_traits matrix). Needs \code{optional} to include
 #'   "pe". Without it RENUMF90 chooses the PE starting value itself, and in BLUP with fixed variances
@@ -84,7 +86,7 @@
 #' write_par(file     = "act.par",
 #'           datafile = "act_act_auc.csv",
 #'           traits   = c(6, 7),
-#'           residual_variance = diag(2),
+#'           residual_variance = matrix(c(1, 0.1, 0.1, 1), 2),   # non-zero covariance
 #'           effects  = list(lact_group         = list(col = 2, class = "alpha"),
 #'                           breed_group        = list(col = 3, class = "alpha"),
 #'                           DIM_group          = list(col = 4, class = "alpha"),
@@ -92,7 +94,7 @@
 #'                           animal             = list(col = 1, class = "alpha")),
 #'           random        = 1,          # the animal effect is column 1 (label can be anything)
 #'           optional      = "pe",
-#'           covariances_pe = diag(2) * 0.2,  # PE starting (co)variances
+#'           covariances_pe = matrix(c(0.2, 0.02, 0.02, 0.2), 2),  # PE starting (co)variances
 #'           ped_depth     = 0,              # keep the whole pedigree
 #'           pedigree_file = "ponderosa.ped",
 #'           snp_file      = "ponderosa_bulls.geno",
@@ -183,6 +185,15 @@ write_par <- function(file = NULL,
     if(!isSymmetric(unname(m), tol = 1e-8)) stop("'", name, "' must be symmetric.")
     if(min(eigen(m, symmetric = TRUE, only.values = TRUE)$values) <= 0)
       stop("'", name, "' must be positive definite (all variances > 0, correlations inside (-1, 1)).")
+    # WP-7: a covariance that starts at 0 might not be estimated (in a two-trait run, gibbsf90+ 3.19
+    # sampled no covariance when every one started at 0). It can be meant, so this is only a warning.
+    off <- which(m == 0 & row(m) < col(m), arr.ind = TRUE)
+    if(nrow(off))
+      warning("'", name, "' has a starting covariance of 0 (",
+              paste(utils::head(sprintf("row %d, column %d", off[, 1], off[, 2]), 3), collapse = "; "),
+              if(nrow(off) > 3) paste0("; ", nrow(off) - 3, " more") else "",
+              "). The BLUPF90 programs might not estimate a covariance that starts at 0; give it a small ",
+              "non-zero value if it should be estimated.", call. = FALSE)
     invisible()
   }
   check_vc(residual_variance, "residual_variance")

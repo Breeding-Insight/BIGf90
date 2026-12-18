@@ -98,7 +98,7 @@ test_that("'comment' overrides the label on the EFFECT line", {
 test_that("multi-trait: matrix variances, per-trait columns, OPTIONAL and (CO)VARIANCES", {
   expect_warning(res <- write_par(
     file = tempfile(fileext = ".par"), datafile = "act.csv", traits = c(6, 7),
-    residual_variance = matrix(c(1, 0, 0, 1), 2, 2),
+    residual_variance = matrix(c(1, 0.1, 0.1, 1), 2, 2),
     effects = list(cg     = list(col = 5, class = "alpha"),
                    animal = list(col = 1, class = "alpha")),
     random = 1, optional = "pe", pedigree_file = "p.ped",
@@ -107,7 +107,7 @@ test_that("multi-trait: matrix variances, per-trait columns, OPTIONAL and (CO)VA
   ), "covariances_pe")                                          # PE without a starting value (WP-3)
   expect_identical(res[match("TRAITS", res) + 1], "6 7")
   rv <- match("RESIDUAL_VARIANCE", res)
-  expect_identical(res[c(rv + 1, rv + 2)], c("1 0", "0 1"))   # one matrix row per line
+  expect_identical(res[c(rv + 1, rv + 2)], c("1 0.1", "0.1 1"))   # one matrix row per line
   expect_true("5 5 cross alpha" %in% res)                     # column repeated per trait
   expect_true("1 1 cross alpha" %in% res)
   expect_identical(res[match("RANDOM", res) + 1], "animal")
@@ -177,13 +177,14 @@ test_that("ped_depth, inbreeding and PE / MPE (co)variances are written in the p
 })
 
 test_that("write_par checks the new arguments", {
-  args <- list(file = tempfile(fileext = ".par"), datafile = "d.txt", traits = c(3, 4), residual_variance = diag(2),
+  args <- list(file = tempfile(fileext = ".par"), datafile = "d.txt", traits = c(3, 4), residual_variance = matrix(c(1, 0.1, 0.1, 1), 2),
                effects = list(animal = list(col = 1, class = "alpha")), random = 1, pedigree_file = "p.ped")
   expect_error(do.call(write_par, c(args, list(ped_depth = -1))), "ped_depth")
   expect_error(do.call(write_par, c(args, list(ped_depth = 1.5))), "ped_depth")
   expect_error(do.call(write_par, c(args, list(covariances_pe = diag(2)))), "add \"pe\"")
   expect_error(do.call(write_par, c(args, list(optional = "pe", covariances_pe = 0.2))), "n_traits x n_traits")
-  ok <- do.call(write_par, c(args, list(optional = "pe", covariances_pe = diag(2) * 0.2)))
+  expect_warning(ok <- do.call(write_par, c(args, list(optional = "pe", covariances_pe = diag(2) * 0.2))),
+                 "'covariances_pe' has a starting covariance of 0")
   i <- match("(CO)VARIANCES_PE", ok); expect_identical(ok[c(i + 1, i + 2)], c("0.2 0", "0 0.2"))
   expect_identical(do.call(write_par, c(args, list(overwrite = TRUE, inbreeding = "f.txt")))[
     match("INBREEDING", do.call(write_par, c(args, list(overwrite = TRUE, inbreeding = "f.txt")))) + 1], "f.txt")
@@ -203,8 +204,23 @@ test_that("starting (co)variances must be square, symmetric and positive definit
   expect_error(go(residual_variance = 1), "1 x 1")
   expect_error(go(residual_variance = c(1, 1)), "square matrix")
   # direct + maternal: 4 x 4 for 2 traits is fine (a multiple of n_traits)
-  expect_silent(go(covariances = diag(c(0.3, 0.3, 0.1, 0.1))))
+  expect_warning(go(covariances = diag(c(0.3, 0.3, 0.1, 0.1))), "might not estimate")   # zero covariances: WP-7
   expect_error(go(covariances = diag(3)), "multiple of 2")
   expect_error(go(traits = 3, residual_variance = 1, covariances = 0.3, random = NULL, pedigree_file = NULL,
                   snp_file = "geno.txt"), "'snp_file' needs the animal effect")
+})
+
+test_that("a starting covariance of 0 gives a warning, never an error (WP-7)", {
+  d <- tempfile(); dir.create(d)
+  base <- list(file = file.path(d, "m.par"), datafile = "p.txt", traits = c(3, 4),
+               effects = list(animal = list(col = 1, type = "cross", class = "alpha")),
+               random = 1, pedigree_file = "ped.txt", overwrite = TRUE,
+               residual_variance = matrix(c(0.5, 0.1, 0.1, 0.5), 2), covariances = matrix(c(0.5, 0.1, 0.1, 0.5), 2))
+  go <- function(...) { a <- base; b <- list(...); a[names(b)] <- b; do.call(write_par, a) }
+  expect_silent(go())
+  expect_warning(res <- go(residual_variance = diag(c(0.5, 0.5))),
+                 "'residual_variance' has a starting covariance of 0 \\(row 1, column 2\\).*might not estimate")
+  expect_true(file.exists(base$file))                                     # the file is still written
+  expect_warning(go(covariances = diag(c(0.5, 0.5))), "'covariances'")
+  expect_silent(go(traits = 3, residual_variance = 0.7, covariances = 0.3))   # one trait: nothing to warn about
 })

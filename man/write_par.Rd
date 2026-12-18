@@ -61,11 +61,13 @@ permanent-environment / repeatability term). NULL to omit.}
 
 \item{residual_variance}{starting residual (co)variance written under RESIDUAL_VARIANCE. A
 scalar for one trait, or an n_traits x n_traits matrix for multi-trait (one row per line). It
-must be symmetric and positive definite.}
+must be symmetric and positive definite. A covariance that starts at 0 might not be estimated by
+the BLUPF90 programs, so a 0 off the diagonal gives a warning (in any of the matrices).}
 
 \item{covariances}{starting (co)variance for the random effect, written under (CO)VARIANCES.
 Scalar or square matrix (n_traits rows, or a multiple of it for correlated effects such as
-direct + maternal), symmetric and positive definite. NULL to omit.}
+direct + maternal), symmetric and positive definite; a covariance of 0 gives a warning (see
+\code{residual_variance}). NULL to omit.}
 
 \item{covariances_pe}{starting (co)variance of the permanent-environment effect, written under
 (CO)VARIANCES_PE (scalar, or an n_traits x n_traits matrix). Needs \code{optional} to include
@@ -139,7 +141,7 @@ genotypes). Set \code{ped_depth = 0} to keep the whole pedigree.
 write_par(file     = "act.par",
           datafile = "act_act_auc.csv",
           traits   = c(6, 7),
-          residual_variance = diag(2),
+          residual_variance = matrix(c(1, 0.1, 0.1, 1), 2),   # non-zero covariance
           effects  = list(lact_group         = list(col = 2, class = "alpha"),
                           breed_group        = list(col = 3, class = "alpha"),
                           DIM_group          = list(col = 4, class = "alpha"),
@@ -147,7 +149,7 @@ write_par(file     = "act.par",
                           animal             = list(col = 1, class = "alpha")),
           random        = 1,          # the animal effect is column 1 (label can be anything)
           optional      = "pe",
-          covariances_pe = diag(2) * 0.2,  # PE starting (co)variances
+          covariances_pe = matrix(c(0.2, 0.02, 0.02, 0.2), 2),  # PE starting (co)variances
           ped_depth     = 0,              # keep the whole pedigree
           pedigree_file = "ponderosa.ped",
           snp_file      = "ponderosa_bulls.geno",
