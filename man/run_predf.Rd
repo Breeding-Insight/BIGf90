@@ -23,7 +23,11 @@ run_predf(
 \item{input_files_dir}{directory with the \code{snp_pred} file (from run_postgs) and
 the genotype file. Defaults to ".".}
 
-\item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.}
+\item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.
+A different folder is created if it does not exist. If it already holds the results of
+an earlier run (\code{run_predf.log}), this run's results go to a new folder named
+\code{<output_files_dir>_<YYYYmmdd-HHMMSS>} instead, and a message says so; the returned
+paths point to it.}
 
 \item{acc}{logical; if TRUE adds \code{--acc} to compute reliabilities (needs the
 \code{snp_var} file from run_postgs() and OPTION snp_p_value in run_blup()).}
@@ -34,8 +38,9 @@ or 0.5 for beef cattle (BIF accuracy). Defaults to 1.0.}
 \item{verbose}{logical; if TRUE prints the command and the log.}
 }
 \value{
-(invisibly) a named character vector of the files predf90 produced (detected
-as the files new to the run directory, plus run_predf.log). Names are the file
+(invisibly) a named character vector of the files predf90 wrote in this run
+(found by comparing the run directory before and after the run), including
+run_predf.log. Names are the file
 names; values are the full paths.
 }
 \description{

@@ -17,7 +17,11 @@ run_postgs(
 
 \item{input_files_dir}{directory with renf90.par, the solutions file and the genomic files. Defaults to ".".}
 
-\item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.}
+\item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.
+A different folder is created if it does not exist. If it already holds the results of
+an earlier run (\code{run_postgs.log} or \code{snp_sol}), this run's results go to a
+new folder named \code{<output_files_dir>_<YYYYmmdd-HHMMSS>} instead, and a message
+says so; the returned paths point to it.}
 
 \item{par_file}{name of the parameter file to run (may be a postGSf90-specific par
 with map_file and the postGS OPTIONs). Defaults to "renf90.par".}
@@ -25,9 +29,10 @@ with map_file and the postGS OPTIONs). Defaults to "renf90.par".}
 \item{verbose}{logical; if TRUE prints the command and the log.}
 }
 \value{
-(invisibly) a named character vector of the key output files that were
-produced, e.g. \code{snp_sol}, \code{windows_variance}, \code{snp_pred} and any
-Manhattan-plot files. Names are the file names; values are the full paths.
+(invisibly) a named character vector of the files this run wrote (including
+\code{run_postgs.log}), e.g. \code{snp_sol}, \code{windows_variance},
+\code{windows_segments}, \code{snp_pred} and any Manhattan-plot files. Names are the
+file names; values are the full paths.
 }
 \description{
 This function runs postGSf90 to extract SNP effects after a genomic evaluation.
@@ -41,11 +46,25 @@ in the same directory, so the \code{solutions} file, the cleaned genotypes and t
 genomic setup from \code{\link{run_pregs}} are available. The parameter file should
 carry a \code{map_file} (for SNP positions / Manhattan plots) and the desired
 postGSf90 OPTIONs (e.g. \code{windows_variance}, \code{Manhattan_plot}).
+
+postGSf90 writes its results into \code{input_files_dir}. The function compares that
+folder before and after the run and returns (and moves to \code{output_files_dir}) every
+file the run wrote, whatever its name: \code{snp_sol}, \code{windows_variance},
+\code{windows_segments}, \code{chrsnp_pval}, the plot scripts, and so on. Outputs of an
+earlier postGSf90 run that this run did not rewrite are not returned. Nothing is deleted:
+when the results stay in \code{input_files_dir} (the default), such files remain there, and
+with \code{verbose = TRUE} a message names them. To keep runs apart, give each run its
+own \code{output_files_dir}.
 }
 \examples{
 \dontrun{
 run_postgs(path_2_execs    = "/path/to/bf90_execs/",
            input_files_dir = "renumbered")
+# one folder per run: windows of 10 SNPs
+run_postgs(path_2_execs     = "/path/to/bf90_execs/",
+           input_files_dir  = "renumbered",
+           par_file         = "renf90_win10.par",
+           output_files_dir = "postgs_win10")
 }
 
 }

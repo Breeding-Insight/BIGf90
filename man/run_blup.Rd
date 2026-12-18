@@ -20,7 +20,11 @@ run_blup(
 \item{input_files_dir}{folder with the renumbered files (renf90.par, renf90.dat, ...), where
 blupf90+ runs. Defaults to the current folder.}
 
-\item{output_files_dir}{folder for the outputs. Defaults to \code{input_files_dir}.}
+\item{output_files_dir}{folder for the outputs. Defaults to \code{input_files_dir}.
+A different folder is created if it does not exist. If it already holds the results of
+an earlier run (\code{run_blup.log} or \code{solutions}), this run's results go to a
+new folder named \code{<output_files_dir>_<YYYYmmdd-HHMMSS>} instead, and a message
+says so; the returned paths point to it.}
 
 \item{verbose}{logical; if TRUE (default) prints the log.}
 }

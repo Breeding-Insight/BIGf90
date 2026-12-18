@@ -17,7 +17,11 @@ run_pregs(
 
 \item{input_files_dir}{directory with renf90.par, the genotype file and its _XrefID. Defaults to ".".}
 
-\item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.}
+\item{output_files_dir}{directory to store the results. Defaults to \code{input_files_dir}.
+A different folder is created if it does not exist. If it already holds the results of
+an earlier run (\code{run_pregs.log} or \code{freqdata.count}), this run's results go
+to a new folder named \code{<output_files_dir>_<YYYYmmdd-HHMMSS>} instead, and a message
+says so; the returned paths point to it.}
 
 \item{par_file}{name of the parameter file to run. Defaults to "renf90.par".}
 

@@ -96,7 +96,7 @@ run_renum <- function(path_2_execs = ".",
 
   # Run renumf90 (exit status checked; output checked below, after the specific EFFECT message)
   setwd(input_files_dir)
-  renum_start <- .run_bf90(renum_exec, args = shQuote(raw_file), logfile = "run_renum.log")
+  renum_written <- .run_bf90(renum_exec, args = shQuote(raw_file), logfile = "run_renum.log")
 
   # Capture and print the log file content
   result <- if(file.exists("run_renum.log")) readLines("run_renum.log") else character()
@@ -116,16 +116,13 @@ run_renum <- function(path_2_execs = ".",
     stop(paste("Effect not found. Check ",file.path(output_files_dir,files_res)))
   } else {
     # renumf90 must have written its main outputs in this run; otherwise stop before moving anything
-    .check_fresh(c("renf90.par", "renf90.dat", "renf90.tables", "renf90.fields"), renum_start,
-                 renum_exec, "run_renum.log")
-    # Move generated files to working directory
-    renadd <- base::list.files(pattern = "^renadd[0-9]+\\.ped$")   # renumf90 names ped by effect position
-    renadd <- renadd[.is_fresh(renadd, renum_start)]               # only pedigrees written in this run
-    if (file.exists("renf90.inb")) {   # renumf90 just wrote it in the current dir; files not moved yet
-      files_res <- c(renadd, "renf90.dat", "renf90.fields", "renf90.inb", "renf90.par", "renf90.tables", "run_renum.log")
-    } else {
-      files_res <- c(renadd, "renf90.dat", "renf90.fields", "renf90.par" ,"renf90.tables", "run_renum.log")
-    }
+    .check_written(c("renf90.par", "renf90.dat", "renf90.tables", "renf90.fields"), renum_written,
+                   renum_exec, "run_renum.log")
+    # Move the files this run wrote (PS-6): pedigrees (renumf90 names them by effect position) and
+    # renf90.inb only if written now, so an earlier run's are not carried along
+    renadd <- renum_written[grepl("^renadd[0-9]+\\.ped$", renum_written)]
+    files_res <- c(renadd, intersect(c("renf90.dat", "renf90.fields", "renf90.inb", "renf90.par", "renf90.tables"),
+                                     renum_written), "run_renum.log")
     
     .move_file(files_res, file.path(output_files_dir, files_res))   # copy + delete across drives (RR-5)
   }

@@ -14,6 +14,10 @@
 #' @param path_2_execs path to a folder that holds the preGSf90 executable. This field should be in quotes "".
 #' @param input_files_dir directory with renf90.par, the genotype file and its _XrefID. Defaults to ".".
 #' @param output_files_dir directory to store the results. Defaults to \code{input_files_dir}.
+#'   A different folder is created if it does not exist. If it already holds the results of
+#'   an earlier run (\code{run_pregs.log} or \code{freqdata.count}), this run's results go
+#'   to a new folder named \code{<output_files_dir>_<YYYYmmdd-HHMMSS>} instead, and a message
+#'   says so; the returned paths point to it.
 #' @param par_file name of the parameter file to run. Defaults to "renf90.par".
 #' @param verbose logical; if TRUE prints the command and the log.
 #'
@@ -34,12 +38,6 @@ run_pregs <- function(path_2_execs,
                       par_file = "renf90.par",
                       verbose = TRUE) {
 
-  # Checks
-  if(file.exists(output_files_dir)){
-    output_files_dir <- normalizePath(output_files_dir)
-  } else {
-    stop(paste("Directory", output_files_dir, "does not exist. Create it before running the function."))
-  }
   path_2_execs <- normalizePath(path_2_execs)
   cur_dir <- getwd()
   on.exit(setwd(cur_dir), add = TRUE)   # restore working dir even on error
@@ -51,31 +49,25 @@ run_pregs <- function(path_2_execs,
   if (!file.exists(file.path(input_files_dir, par_file)))
     stop("Parameter file not found: ", file.path(input_files_dir, par_file))
 
-  input_files_dir <- normalizePath(input_files_dir)
+  input_files_dir  <- normalizePath(input_files_dir)
+  output_files_dir <- .result_dir(output_files_dir, input_files_dir, c("run_pregs.log", "freqdata.count"), "run_pregs")
 
   # preGSf90 reads the parameter-file name from standard input (review finding U-1: status checked)
   if(verbose) cat("Running", pregs_exec, "with parameter file", par_file, "\n")
   setwd(input_files_dir)
-  pregs_start <- .run_bf90(pregs_exec, stdin_lines = par_file, logfile = "run_pregs.log")
+  written <- .run_bf90(pregs_exec, stdin_lines = par_file, logfile = "run_pregs.log")
 
   # Collect the outputs written in THIS run (which exist depends on the OPTIONs used); files left by
-  # an earlier run, or a user's own *_clean files, are not reported or moved (PR-1, PR-2)
+  # an earlier run, or a user's own *_clean files, are not reported or moved (PR-1, PR-2, PS-6)
   fixed <- c("GimA22i", "Gi", "Ginv", "G", "A22", "A22i",
              "freqdata.count", "freqdata.count.after.clean",
              "Gen_call_rate", "Gen_conflicts", "Gen_conflicts_all", "sum2pq", "run_pregs.log")
-  candidates <- unique(c(fixed, list.files(pattern = "_clean")))      # <geno>_clean, _clean_XrefID
-  produced   <- candidates[.is_fresh(candidates, pregs_start)]
+  produced <- written[written %in% fixed | grepl("_clean", written, fixed = TRUE)]   # <geno>_clean, _clean_XrefID
 
-  # Move results to output_files_dir when it differs from the run directory
-  if(output_files_dir != input_files_dir)
-    .move_file(produced, file.path(output_files_dir, produced))
-
+  paths <- .move_results(produced, input_files_dir, output_files_dir)
   if(verbose){
     logp <- file.path(output_files_dir, "run_pregs.log")
     if(file.exists(logp)){ cat("Log file content:\n"); cat(readLines(logp), sep = "\n") }
   }
-
-  paths <- file.path(output_files_dir, produced)
-  names(paths) <- produced
   invisible(paths)
 }

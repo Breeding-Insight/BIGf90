@@ -13,6 +13,10 @@
 #' @param input_files_dir folder with the renumbered files (renf90.par, renf90.dat, ...), where
 #'   blupf90+ runs. Defaults to the current folder.
 #' @param output_files_dir folder for the outputs. Defaults to \code{input_files_dir}.
+#'   A different folder is created if it does not exist. If it already holds the results of
+#'   an earlier run (\code{run_blup.log} or \code{solutions}), this run's results go to a
+#'   new folder named \code{<output_files_dir>_<YYYYmmdd-HHMMSS>} instead, and a message
+#'   says so; the returned paths point to it.
 #' @param verbose logical; if TRUE (default) prints the log.
 #'
 #' @return (invisibly) a named character vector of the output files written in this run (names
@@ -42,26 +46,24 @@ run_blup <- function(path_2_execs, par_file = "renf90.par", input_files_dir = ".
   }
   blup_exec <- normalizePath(blup_exec)                      # still valid after moving into input_files_dir
   input_files_dir  <- .check_dir(input_files_dir, "input_files_dir")
-  output_files_dir <- .check_dir(output_files_dir, "output_files_dir")
   if (!file.exists(file.path(input_files_dir, par_file))) {
     stop("Parameter file not found: ", file.path(input_files_dir, par_file))
   }
+  output_files_dir <- .result_dir(output_files_dir, input_files_dir, c("run_blup.log", "solutions"), "run_blup")
 
   cur_dir <- getwd()
   on.exit(setwd(cur_dir), add = TRUE)
   setwd(input_files_dir)
 
   # Run blupf90+; stop if it fails or does not write a new 'solutions' file (review findings U-1, RB-1)
-  blup_start <- .run_bf90(blup_exec, args = shQuote(par_file), logfile = "run_blup.log",
-                          expect = "solutions")
+  written <- .run_bf90(blup_exec, args = shQuote(par_file), logfile = "run_blup.log", expect = "solutions")
 
-  # Outputs of this run (PK-5): solutions and log, plus what genomic / REML options write
+  # Outputs of this run (PK-5, PS-6): solutions and log, plus what genomic / REML options write
   candidates <- c("solutions", "run_blup.log", "airemlf90.log", "remlf90.log", "blupf90.log",
                   "sum2pq", "freqdata.count", "freqdata.count.after.clean", "Gen_call_rate",
                   "Gen_conflicts", "Gen_conflicts_all", "GimA22i", "Gi", "fspak90.ord", "fort.99")
-  produced <- candidates[.is_fresh(candidates, blup_start)]
-  if (output_files_dir != input_files_dir)
-    .move_file(produced, file.path(output_files_dir, produced))
+  produced <- intersect(candidates, written)
+  paths <- .move_results(produced, input_files_dir, output_files_dir)
 
   # Capture and print the log file content
   if (verbose) {
@@ -73,5 +75,5 @@ run_blup <- function(path_2_execs, par_file = "renf90.par", input_files_dir = ".
       cat("Log file not created.\n")
     }
   }
-  invisible(.out_paths(output_files_dir, produced))
+  invisible(paths)
 }

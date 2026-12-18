@@ -114,3 +114,16 @@ test_that("run_postgs stops when there are no solutions (PS-2)", {
   writeLines("DATAFILE", file.path(d, "renf90.par"))
   expect_error(run_postgs(ex, input_files_dir = d, verbose = FALSE), "No 'solutions' file")
 })
+
+test_that("run_gwas returns a windows file only when this call wrote it (PS-6)", {
+  f <- fake_gwas_setup()
+  gwas_prog(f$execs, "postGSf90", c(                 # writes windows_variance only when asked
+    "read par",
+    "for i in 1 2 3 4; do echo \"1 2 $i 1 $((i*100)) 0.1$i 1.$i 0.25 0\"; done > snp_sol",
+    "grep -q windows_variance \"$par\" && echo '1 2 1 1 100 2 200 s1 s2 0.9' > windows_variance; echo done"))
+  g1 <- suppressMessages(run_gwas(f$execs, f$par, f$out, iterations = 1, windows_snp = 2, verbose = FALSE))
+  expect_false(is.null(g1$windows_variance))
+  g2 <- suppressWarnings(suppressMessages(run_gwas(f$execs, f$par, f$out, iterations = 1, verbose = FALSE)))
+  expect_null(g2$windows_variance)                    # the first call's file is still there, not returned
+  expect_true(file.exists(file.path(f$out, "windows_variance_iter1")))
+})

@@ -9,12 +9,14 @@
 #   * stops if the exit status is not 0, and stops if any file in 'expect' was not (re)written
 #     during this run. The second check matters because a Fortran STOP can end a failed run with
 #     status 0; without it, an output left by an earlier run would be read as if it were new.
-# It returns the start time invisibly, so callers can test other files with .is_fresh().
+# It must be called from the run folder. It returns, invisibly, the names of the files the run wrote
+# there (see .written_since()); the wrappers report and move only those.
 #' @noRd
 .run_bf90 <- function(exe, args = character(), stdin_lines = NULL, logfile, expect = character(),
                       hint = NULL) {
   if (!file.exists(exe)) stop("Executable not found: ", exe, call. = FALSE)
-  start <- Sys.time()
+  before <- .dir_state(".")
+  start  <- Sys.time()
   stdin_file <- ""
   if (!is.null(stdin_lines)) {
     stdin_file <- tempfile("bf90_stdin_")
@@ -24,27 +26,89 @@
   status <- suppressWarnings(system2(exe, args = args, stdout = logfile, stderr = logfile, stdin = stdin_file))
   if (!identical(as.integer(status), 0L))
     stop(.bf90_failure(exe, logfile, sprintf("failed (exit status %s)", status), hint), call. = FALSE)
-  .check_fresh(expect, start, exe, logfile, hint)
-  invisible(start)
+  written <- .written_since(before, start, ".")
+  .check_written(expect, written, exe, logfile, hint)
+  invisible(written)
 }
 
-# TRUE for files that exist and were modified at or after 'since' (2 s tolerance for coarse file-system clocks).
+## Which files did a run write? (review findings PS-5, PS-6)
+# A file counts as written by the run if it is new, if its size or modification time changed, or if
+# its modification time is at or after the run's start. No tolerance is needed: file systems round
+# time stamps down, so a file from an earlier run never looks newer than the start. (The 2-second
+# tolerance used before let a run within 2 s of the previous one report that run's files as its own.)
+# The one case missed: a file rewritten with the same size inside the same tick of the file-system
+# clock as its previous write; it is then left where it is, never reported as new.
+
+# Name, size and modification time of the files (not folders, not hidden files) in 'dir'.
 #' @noRd
-.is_fresh <- function(files, since) {
-  if (!length(files)) return(logical(0))
-  ok <- file.exists(files)
-  ok[ok] <- file.mtime(files[ok]) >= since - 2
-  ok
+.dir_state <- function(dir = ".") {
+  f <- list.files(dir)
+  info <- file.info(file.path(dir, f), extra_cols = FALSE)
+  keep <- !is.na(info$isdir) & !info$isdir
+  data.frame(name = f[keep], size = info$size[keep], mtime = as.numeric(info$mtime[keep]),
+             stringsAsFactors = FALSE)
 }
 
-# Stop unless every file in 'files' was written during the run that started at 'since'.
+# Names of the files in 'dir' that the run starting at 'start' wrote; 'before' is .dir_state() taken
+# just before the run.
 #' @noRd
-.check_fresh <- function(files, since, exe, logfile, hint = NULL) {
-  stale <- files[!.is_fresh(files, since)]
+.written_since <- function(before, start, dir = ".") {
+  now <- .dir_state(dir)
+  i <- match(now$name, before$name)
+  now$name[is.na(i) | now$size != before$size[i] | now$mtime != before$mtime[i] |
+             now$mtime >= as.numeric(start)]
+}
+
+# Stop unless every file in 'files' is among those the run wrote.
+#' @noRd
+.check_written <- function(files, written, exe, logfile, hint = NULL) {
+  stale <- setdiff(files, written)
   if (length(stale))
     stop(.bf90_failure(exe, logfile, paste0("did not write ", paste(stale, collapse = ", "), " in this run"), hint),
          call. = FALSE)
   invisible(TRUE)
+}
+
+## Where a wrapper's results go (review finding PS-7)
+# output_files_dir is used as given when it is the run folder. Otherwise it is created when needed,
+# and if it already holds results of an earlier run of the same wrapper (any file in 'marker'), the
+# results go to a new folder '<output_files_dir>_<YYYYmmdd-HHMMSS>' instead, so a results folder only
+# ever holds one run and nothing in it is overwritten. Returns the absolute path; the folder is made
+# by .move_results(), after the program has run, so a failed run leaves no empty folder.
+#' @noRd
+.result_dir <- function(out, run_dir, marker, fun) {
+  out <- .abs_path(out)
+  if (identical(out, normalizePath(run_dir))) return(out)
+  held <- marker[file.exists(file.path(out, marker))]
+  if (dir.exists(out) && length(held)) {
+    stamp <- paste0(out, "_", format(Sys.time(), "%Y%m%d-%H%M%S"))
+    new <- stamp; k <- 1
+    while (file.exists(new)) { k <- k + 1; new <- paste0(stamp, "-", k) }
+    message(fun, "(): ", out, " already holds results of an earlier run (", paste(held, collapse = ", "),
+            "); this run's results go to ", new, ".")
+    out <- new
+  }
+  out
+}
+
+# Absolute path of a file or folder that may not exist yet.
+#' @noRd
+.abs_path <- function(p) {
+  p <- path.expand(p)
+  if (dir.exists(p) || file.exists(p)) return(normalizePath(p))
+  parent <- dirname(p)
+  if (identical(parent, p)) return(p)
+  file.path(.abs_path(parent), basename(p))
+}
+
+# Move 'files' (names in run_dir) to 'out' unless that is the run folder; returns .out_paths().
+#' @noRd
+.move_results <- function(files, run_dir, out) {
+  if (!identical(normalizePath(run_dir), out)) {
+    if (length(files) && !dir.exists(out)) dir.create(out, recursive = TRUE)
+    .move_file(file.path(run_dir, files), file.path(out, files))
+  }
+  .out_paths(out, files)
 }
 
 # Error message: program, what went wrong, where the log is, and its last lines.

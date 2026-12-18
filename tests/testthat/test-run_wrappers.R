@@ -2,10 +2,11 @@
 # These exercise the argument checks only (no BLUPf90 binaries are run), so they
 # are safe on CI / CRAN.
 
-test_that("run_pregs / run_postgs stop when the output directory does not exist", {
+test_that("a missing output folder is not an error, and is not created when the run cannot start (PS-7)", {
   nodir <- file.path(tempdir(), "does_not_exist_xyz123")
-  expect_error(run_pregs(path_2_execs = tempdir(), output_files_dir = nodir),  "does not exist")
-  expect_error(run_postgs(path_2_execs = tempdir(), output_files_dir = nodir), "does not exist")
+  expect_error(run_pregs(path_2_execs = tempdir(), output_files_dir = nodir),  "Executable not found")
+  expect_error(run_postgs(path_2_execs = tempdir(), output_files_dir = nodir), "Executable not found")
+  expect_false(dir.exists(nodir))
 })
 
 test_that("run_pregs / run_postgs stop when the executable is missing", {
@@ -26,7 +27,8 @@ test_that("run_pregs / run_postgs stop when the parameter file is missing", {
 test_that("run_predf validates its arguments", {
   expect_error(run_predf(path_2_execs = tempdir(), output_files_dir = tempdir()), "Provide the genotype file")
   nodir <- file.path(tempdir(), "does_not_exist_xyz123")
-  expect_error(run_predf(path_2_execs = tempdir(), output_files_dir = nodir, snp_file = "x.geno"), "does not exist")
+  expect_error(run_predf(path_2_execs = tempdir(), output_files_dir = nodir, snp_file = "x.geno"), "Executable not found")
+  expect_false(dir.exists(nodir))
   d <- tempfile(); dir.create(d)
   expect_error(run_predf(path_2_execs = d, input_files_dir = d, output_files_dir = d, snp_file = "x.geno"), "Executable not found")
   execs <- tempfile(); dir.create(execs)

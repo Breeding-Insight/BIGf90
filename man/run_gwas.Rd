@@ -61,7 +61,8 @@ calibrated. They are returned in \code{snp_pvalues} and kept in snp_sol_iter1.}
 table as a named data frame), \code{snp_pvalues} (with \code{snp_pvalue = TRUE}, the
 iteration-1 table that carries the p-value columns; NULL otherwise),
 \code{windows_variance} (path to that iteration's
-window-variance file, if produced), \code{iterations}, \code{return_iteration},
+window-variance file if this call wrote one, NULL otherwise; a file left in the folder
+by an earlier call is not returned), \code{iterations}, \code{return_iteration},
 \code{which_weight} (the value written, or NULL) and \code{run_dir}. \code{\link{manhattan_plot}} and \code{\link{qq_plot}} take their
 p-values from \code{snp_pvalues} when given this list. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
 the run directory.

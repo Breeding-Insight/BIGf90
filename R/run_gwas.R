@@ -51,7 +51,8 @@
 #'   table as a named data frame), \code{snp_pvalues} (with \code{snp_pvalue = TRUE}, the
 #'   iteration-1 table that carries the p-value columns; NULL otherwise),
 #'   \code{windows_variance} (path to that iteration's
-#'   window-variance file, if produced), \code{iterations}, \code{return_iteration},
+#'   window-variance file if this call wrote one, NULL otherwise; a file left in the folder
+#'   by an earlier call is not returned), \code{iterations}, \code{return_iteration},
 #'   \code{which_weight} (the value written, or NULL) and \code{run_dir}. \code{\link{manhattan_plot}} and \code{\link{qq_plot}} take their
 #'   p-values from \code{snp_pvalues} when given this list. Each iteration also leaves snp_sol_iterN / windows_variance_iterN in
 #'   the run directory.
@@ -175,17 +176,21 @@ run_gwas <- function(path_2_execs,
   ## 3. wssGBLUP iterations ---------------------------------------------------
   writeLines(as.character(rep(1, nsnp)), "w")                                      # iteration 1: equal weights (ssGBLUP)
   snp_sol_iters <- vector("list", iterations)
+  wrote_windows <- logical(iterations)          # which iterations wrote a windows file in THIS call (PS-6)
   for(i in seq_len(iterations)){
     say(sprintf("run_gwas [iter %d/%d]: blupf90+ + postGSf90 ...", i, iterations))
     pv <- snp_pvalue && i == 1
     run_blup(path_2_execs, par_file = if(pv) "blup_pvalue.par" else "blup.par", verbose = verbose)
-    run_postgs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
-               par_file = if(pv) "postgs_pvalue.par" else "postgs.par", verbose = FALSE)
+    pg <- run_postgs(path_2_execs, input_files_dir = output_files_dir, output_files_dir = output_files_dir,
+                     par_file = if(pv) "postgs_pvalue.par" else "postgs.par", verbose = FALSE)
     if(!file.exists("snp_sol")) stop("postGSf90 did not produce 'snp_sol' at iteration ", i,
                                      ". Check run_postgs.log in ", output_files_dir)
     ss <- .read_snp_sol("snp_sol")                                                # header-tolerant: keeps weights numeric
     file.copy("snp_sol", sprintf("snp_sol_iter%d", i), overwrite = TRUE)
-    if(file.exists("windows_variance")) file.copy("windows_variance", sprintf("windows_variance_iter%d", i), overwrite = TRUE)
+    if("windows_variance" %in% names(pg)) {   # written by this iteration, not left by an earlier call
+      file.copy("windows_variance", sprintf("windows_variance_iter%d", i), overwrite = TRUE)
+      wrote_windows[i] <- TRUE
+    }
     snp_sol_iters[[i]] <- ss
     if(i < iterations) writeLines(as.character(.gwas_weights(ss, nsnp)), "w")      # new weights, one per SNP (GW-4)
   }
@@ -198,7 +203,7 @@ run_gwas <- function(path_2_execs,
       nrow(snp_sol), " SNPs).")
   invisible(list(snp_sol          = snp_sol,
                  snp_pvalues      = if(snp_pvalue) snp_sol_iters[[1]] else NULL,
-                 windows_variance = if(file.exists(wv)) wv else NULL,
+                 windows_variance = if(wrote_windows[ri]) wv else NULL,
                  iterations       = iterations,
                  return_iteration = ri,
                  which_weight     = which_weight,

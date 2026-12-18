@@ -511,6 +511,14 @@ run_predf(path_2_execs, snp_file = "young_animals.geno",       # DGV for new gen
           input_files_dir = out, acc = TRUE)
 ```
 
+Each wrapper returns, and moves to output_files_dir, only the files its program wrote
+in that run; nothing in the run folder is deleted. To compare postGSf90 runs with
+different OPTIONs (window sizes, p-values), give each its own output folder, for
+example `run_postgs(path_2_execs, input_files_dir = out, par_file = "renf90_win10.par",
+output_files_dir = "postgs_win10")`. A folder that does not exist is created; one that
+already holds a run's results is left as it is, and the new results go to a folder
+with the date and time added to its name.
+
 # Genomic vs pedigree-only
 
 Run the pipeline twice into separate folders to compare:
