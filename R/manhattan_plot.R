@@ -165,7 +165,17 @@ manhattan_plot <- function(x = ".",
     main <- if (pv_mode) sprintf("Manhattan plot (-log10 p%s)", if (gc_correct) ", GC-corrected" else "")
   else sprintf("Manhattan plot (variance explained, per %s)", by)
   
-  graphics::plot(d$x_cum, d$y, col = pt_col, pch = 19, cex = point_cex,
+  # y axis: every reference line inside the plot, and, when there is a legend, room for
+  # it above the highest point (legend() draws one line per reference line at cex 0.75,
+  # plus about one line of padding)
+  ylim <- range(c(d$y[is.finite(d$y)], unlist(hlines)))
+  if (length(hlines)) {
+    leg_in  <- (length(hlines) + 1) * 0.75 * graphics::par("cex") * graphics::par("cin")[2]
+    share   <- min(0.5, leg_in / graphics::par("pin")[2] + 0.03)
+    ylim[2] <- ylim[1] + diff(ylim) / (1 - share)
+  }
+
+  graphics::plot(d$x_cum, d$y, col = pt_col, pch = 19, cex = point_cex, ylim = ylim,
                  xaxt = "n", xlab = "Chromosome", ylab = ylab, main = main, bty = "l")
   graphics::axis(1, at = centers, labels = chrs, las = 2, cex.axis = 0.7, tick = FALSE)
   

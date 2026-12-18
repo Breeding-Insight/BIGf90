@@ -89,6 +89,24 @@ test_that("Bonferroni and FDR lines and lambda are genome-wide when only some ch
   expect_equal(gc1$y, -log10(stats::pchisq(d$snp_effect[d$chr == 1]^2 / lam, 1, lower.tail = FALSE)))
 })
 
+test_that("manhattan_plot keeps the legend above the points and draws lines above the highest point (MP-5)", {
+  d <- gw_data()
+  d$snp_effect[1] <- 6                                       # one strong SNP, -log10(p) about 8.7
+  grDevices::pdf(NULL, width = 10, height = 4); on.exit(grDevices::dev.off(), add = TRUE)
+  m <- suppressMessages(manhattan_plot(d, statistic = "pvalue", threshold = c("bonferroni", "fdr")))
+  th <- attr(m, "thresholds")
+  leg <- graphics::legend("topright", bty = "n", cex = 0.75, lty = 2, plot = FALSE,
+                          legend = sprintf("%s (%.2f)", names(th), th))
+  expect_lt(max(m$y), leg$rect$top - leg$rect$h)             # highest point is below the legend
+
+  low <- d; low$snp_effect <- low$snp_effect / 10            # nothing near the line
+  ml <- suppressMessages(manhattan_plot(low, statistic = "pvalue", threshold = 8))
+  expect_gt(graphics::par("usr")[4], 8)                      # the line at y = 8 is inside the plot
+
+  v <- manhattan_plot(d)                                     # no legend: the y range is the data's
+  expect_equal(graphics::par("usr")[3:4], range(v$y) + c(-1, 1) * 0.04 * diff(range(v$y)))
+})
+
 test_that("qq_plot returns each chromosome's lambda before and after genomic control (QQ-1)", {
   d <- gw_data()
   grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)

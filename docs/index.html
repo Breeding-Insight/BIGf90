@@ -4148,7 +4148,7 @@ Show the blupf90+ log printed with verbose = TRUE
 ## 
 ##  * BLUPF90+ sparse operations version
 ##  
-##  * START JOB (BLUPF90): 12-18-2026  13h 09m 15s 733
+##  * START JOB (BLUPF90): 12-18-2026  13h 24m 14s 904
 ##  
 ##  * store solutions and s.e. *** se                  
 ##  * missing observation (default=0):        -999
@@ -4156,16 +4156,16 @@ Show the blupf90+ log printed with verbose = TRUE
 ##  IJA4 version
 ##  Data record length =            4
 ## 
-## Read 2800 records in 2.59 s,  8498 nonzeroes
+## Read 2800 records in 2.50 s,  8498 nonzeroes
 ## 
 ## 
 ## Read 3850 additive pedigrees
 ## 
-## finished peds (BLUP) in 2.62 s,  19968 nonzeroes
+## finished peds (BLUP) in 2.53 s,  19968 nonzeroes
 ## 
 ##  solutions and s.e. stored in file: &quot;solutions&quot;
 ##  *** Statistical Method: BLUP                
-##  * FINISHED (BLUPF90): 12-18-2026  13h 09m 16s 052</code></pre>
+##  * FINISHED (BLUPF90): 12-18-2026  13h 24m 15s 207</code></pre>
 </details>
 </div>
 <div id="ebvs-under-the-original-ids" class="section level2" number="6.2">
@@ -4397,9 +4397,9 @@ results go to a folder with the date and time added, and a message says
 so:</p>
 <div class="sourceCode" id="cb70"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb70-1"><a href="#cb70-1" tabindex="-1"></a>pw2 <span class="ot">&lt;-</span> <span class="fu">run_postgs</span>(path_2_execs, <span class="at">input_files_dir =</span> gen_dir, <span class="at">par_file =</span> <span class="st">&quot;postgs_win20.par&quot;</span>,</span>
 <span id="cb70-2"><a href="#cb70-2" tabindex="-1"></a>                  <span class="at">output_files_dir =</span> <span class="fu">file.path</span>(work, <span class="st">&quot;postgs_win20&quot;</span>), <span class="at">verbose =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
-<pre><code>## run_postgs(): /private/var/folders/3h/581697d50xv3ycm83l1ddcrh0000gs/T/Rtmp97GgEz/BIGf90_manual/postgs_win20 already holds results of an earlier run (run_postgs.log, snp_sol); this run&#39;s results go to /private/var/folders/3h/581697d50xv3ycm83l1ddcrh0000gs/T/Rtmp97GgEz/BIGf90_manual/postgs_win20_20261218-130946.</code></pre>
+<pre><code>## run_postgs(): /private/var/folders/3h/581697d50xv3ycm83l1ddcrh0000gs/T/Rtmp97GgEz/BIGf90_manual/postgs_win20 already holds results of an earlier run (run_postgs.log, snp_sol); this run&#39;s results go to /private/var/folders/3h/581697d50xv3ycm83l1ddcrh0000gs/T/Rtmp97GgEz/BIGf90_manual/postgs_win20_20261218-132444.</code></pre>
 <div class="sourceCode" id="cb72"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb72-1"><a href="#cb72-1" tabindex="-1"></a><span class="fu">basename</span>(<span class="fu">unique</span>(<span class="fu">dirname</span>(pw2)))</span></code></pre></div>
-<pre><code>## [1] &quot;postgs_win20_20261218-130946&quot;</code></pre>
+<pre><code>## [1] &quot;postgs_win20_20261218-132444&quot;</code></pre>
 </div>
 <div id="direct-genomic-values" class="section level2" number="8.4">
 <h2><span class="header-section-number">8.4</span> Direct genomic
