@@ -1,23 +1,12 @@
 ---
 title: "BIGf90 Tutorial"
-subtitle: "Variance components, breeding values, cross-validation and single-step GWAS with the BLUPf90 programs"
+subtitle: "Variance components, breeding values, cross-validation and single-step GWAS with the BLUPF90 programs"
 author: "Breeding Insight - Josue Chinchilla-Vargas"
 date: "`r Sys.Date()`"
 output:
-  html_document:
-    theme: flatly
-    highlight: tango
-    css: BIcolors_template.css
-    includes:
-      in_header: header.html
+  rmarkdown::html_vignette:
     toc: true
     toc_depth: 3
-    toc_float:
-      collapsed: true
-      smooth_scroll: true
-    number_sections: true
-    code_folding: show
-    df_print: paged
 vignette: >
   %\VignetteIndexEntry{BIGf90 Tutorial}
   %\VignetteEngine{knitr::rmarkdown}
@@ -27,7 +16,7 @@ vignette: >
 ```{r, echo=FALSE}
 knitr::opts_chunk$set(
   echo = TRUE,
-  eval = FALSE,          # BLUPf90 steps are shown but not run; the toy-data chunks set eval = TRUE
+  eval = FALSE,          # steps that run the BLUPF90 programs are shown, not run
   message = FALSE,
   warning = FALSE,
   fig.align = "center",
@@ -38,63 +27,40 @@ knitr::opts_chunk$set(
 
 # Introduction
 
-BIGf90 is an R package developed by [Breeding Insight](https://breedinginsight.org/)
-that wraps the [BLUPf90 family of programs](http://nce.ads.uga.edu/wiki/doku.php)
-for genetic evaluation. It lets you build the input files, run each module, and
-post-process the results without leaving R. This tutorial walks through the full
-pipeline, from raw data to breeding values, cross-validation and a single-step GWAS.
+This tutorial walks through a typical analysis with the BIGf90 R package, a front end
+to the [BLUPF90 family of programs](https://nce.ads.uga.edu/wiki/doku.php?id=start)
+developed by [Breeding Insight](https://breedinginsight.org/). BIGf90 writes the
+programs' input files, runs each program, checks that it finished and wrote its
+outputs, and reads the results back into R. The same steps fit a pedigree model or,
+with genotypes, single-step GBLUP:
 
-The same workflow runs with or without genotypes: drop the SNP file and you have a
-pedigree BLUP; keep it and you have (weighted) single-step GBLUP. Every function
-that calls a BLUPf90 program takes path_2_execs, the folder holding the
-executables.
+* write_par() and write_geno() &mdash; build the parameter file and the genotype file.
+* run_renum() &mdash; renumber the model with renumf90.
+* run_gibbs(), run_postgibbs(), calc_h2() and mcmc_diagnostics() &mdash; estimate the
+  variance components and the heritability, and check the chain's convergence.
+* run_blup(), clean_ebvs() and run_predict() &mdash; breeding values under the original
+  IDs, and phenotypes corrected for the fixed effects.
+* run_cva() &mdash; k-fold cross-validation of the predictions.
+* run_pregs(), run_postgs() and run_predf() &mdash; genomic matrices, SNP effects and
+  direct genomic values.
+* run_gwas(), manhattan_plot() and qq_plot() &mdash; a (weighted) single-step GWAS and
+  its plots.
 
-BIGf90 is organised in four layers &mdash; input builders, one wrapper per BLUPf90
-module, R-side post-processors, and higher-level workflows that chain the modules:
-
-| Category | BIGf90 function | BLUPf90 program | Purpose |
-|:----------:|:-----------------:|:-----------------:|:---------:|
-| **Input builders** | write_par()   | (R)            | Build the RENUMF90 parameter file from R              |
-|                    | write_geno()  | (R)            | Build a BLUPf90 .geno file from a PLINK .ped       |
-| **Module wrappers**| run_renum()   | renumf90     | Renumber IDs / effects, prepare renf90.*            |
-|                    | run_gibbs()   | gibbsf90+    | Sample variance components (MCMC)                     |
-|                    | run_postgibbs()| postgibbsf90| Posterior means / diagnostics from the Gibbs samples |
-|                    | run_blup()    | blupf90+     | Solve (G)BLUP for breeding values                     |
-|                    | run_predict() | predictf90   | Predictions / validation statistics                   |
-|                    | run_pregs()   | preGSf90     | Genomic QC; build G / A22 / inverse                   |
-|                    | run_postgs()  | postGSf90    | Back-solve SNP effects, window variances, weights     |
-|                    | run_predf()   | predf90      | Direct genomic values for young genotyped animals     |
-| **Post-processors**| calc_h2()     | (R)            | Heritability from the Gibbs output                    |
-|                    | mcmc_diagnostics()| (R)        | CODA convergence diagnostics for the Gibbs chain      |
-|                    | clean_ebvs()  | (R)            | Key the (G)EBVs back to original IDs                  |
-|                    | manhattan_plot()| (R)          | GWAS Manhattan plot (variance explained or -log10 p)  |
-|                    | qq_plot()     | (R)            | GWAS QQ plot + genomic inflation lambda               |
-| **Workflows**      | run_cva()     | renumf90 + blupf90+ | K-fold cross-validation (ability, dispersion, mean bias, accuracy) |
-|                    | run_gwas()    | preGSf90 + blupf90+ + postGSf90 | ssGBLUP / wssGBLUP GWAS pipeline      |
-
-Because these functions call the external BLUPf90 executables, the code that runs
-them is shown but not executed when the vignette is built &mdash; run it locally with the
-programs installed. The R-side steps (building the input files, heritability, convergence
-diagnostics, cleaning the breeding values and the GWAS plots) are run on a small toy data
-set shipped with the package, so their output below is real.
-
-# Workflow at a glance
-
-The functions chain together as shown below. Build the inputs, renumber, then estimate
-and post-process. The two workflow functions run whole paths end to end &mdash; run_cva()
-for cross-validation, run_gwas() for the single-step GWAS &mdash; where the postGSf90 SNP
-weights feed back into a weighted G for the wssGBLUP iterations (the purple loop).
-
-```{r workflow, echo=FALSE, eval=TRUE, out.width="100%", fig.cap="BIGf90 pipeline. Boxes are coloured by layer (input builders, module wrappers, post-processors); dashed = genomic-only; the purple loop is the postGSf90 to preGSf90 SNP-weight feedback (wssGBLUP)."}
+```{r workflow, echo=FALSE, eval=TRUE, out.width="100%", fig.cap="BIGf90 pipeline. Boxes are coloured by layer (input builders, program wrappers, post-processors); dashed = genomic models only; the purple loop is the SNP-weight feedback of a weighted single-step GWAS."}
 knitr::include_graphics("BIGf90_workflow.svg")
 ```
 
-One-line pipeline: write_par() / write_geno() &rarr; run_renum() &rarr; (run_pregs(),
-genomic only) &rarr; run_blup() **or** run_gibbs() &rarr; run_postgibbs() &rarr; calc_h2()
-&rarr; run_postgs() / run_predf() / run_predict() / clean_ebvs() &rarr; manhattan_plot() /
-qq_plot().
+The functions that run a BLUPF90 program are shown but not run when this vignette is
+built. The other steps run on a small toy data set shipped with the package, so their
+output below is real. The [BIGf90 manual](https://breeding-insight.github.io/BIGf90/)
+runs every step with the programs, on a simulated population whose true breeding
+values, heritabilities and QTL are known.
 
 ## Install
+
+* It requires R version 4.3.0 or later.
+
+Install BIGf90 from GitHub:
 
 ```{r}
 install.packages("remotes")
@@ -102,35 +68,43 @@ remotes::install_github("Breeding-Insight/BIGf90", dependencies = TRUE)
 library(BIGf90)
 ```
 
-# What you need
+BIGf90 does not include the BLUPF90 programs. Download renumf90, blupf90+, gibbsf90+,
+postgibbsf90 and predictf90, plus preGSf90, postGSf90 and predf90 for genomic models,
+from the [BLUPF90 website](https://nce.ads.uga.edu/wiki/doku.php?id=distribution) into
+one folder. Every function that runs a program takes this folder as path_2_execs.
 
-* The BLUPf90 executables (renumf90, blupf90+, gibbsf90+, postgibbsf90,
-  predictf90, preGSf90, postGSf90, predf90) in one folder &mdash; download
-  from the [BLUPF90 wiki](http://nce.ads.uga.edu/wiki/doku.php).
-* A phenotype file, a pedigree file, and (optionally) a genotype/SNP file plus a
-  marker map for GWAS.
+# Input data
 
-# Setup
+An analysis needs a phenotype file (one row per record: animal ID, fixed effects,
+traits; missing traits coded with a number such as -999), a pedigree file (animal, sire,
+dam; 0 = unknown) and, for genomic models, the genotypes, for example as PLINK
+`--recode12` files. The BLUPF90 programs read space-separated files without a header.
 
 ```{r}
 library(BIGf90)
 
-path_2_execs <- "/path/to/blupf90/executables/"   # folder with the BLUPf90 programs
-base_dir     <- "/path/to/your/analysis"          # your data + parameter files
+path_2_execs <- "/path/to/blupf90/"      # folder with the BLUPF90 programs
+base_dir     <- "/path/to/your/analysis" # your data and parameter files
 setwd(base_dir)
 
-animal_effect <- 3       # animal effect's NUMBER in the model (for calc_h2 / clean_ebvs / run_cva)
+animal_effect <- 3       # the animal effect's NUMBER in the model
 missing_code  <- -999    # missing-phenotype code
 ```
 
+The animal effect has two numbers that are easy to mix up. In write_par(), random is the
+animal effect's **column in the data file**; in calc_h2(), mcmc_diagnostics(),
+clean_ebvs() and run_cva(), animal_effect is its **number in the model** (the order of
+the effects in the parameter file). These are usually different. (Before 1.1.0,
+animal_effect was called random_effect_col or random_effect; the old names still work,
+with a warning, until 2.0.0.)
+
 ## The toy data set
 
-The package ships a small simulated population with the outputs of real BLUPf90 runs on
-it (inst/extdata/toy; its README.txt lists the programs' versions and how the data were
-made). The chunks marked "toy data" below read these files, so they run anywhere, without
-the BLUPf90 programs. Model: phenotype = contemporary group (effect 1) + animal (effect 2)
-+ residual, simulated with h2 = 0.30; 180 of the 310 animals are genotyped for 600 SNPs on
-3 chromosomes, with 8 QTL on chromosomes 1 and 2.
+The package ships a small simulated population with the outputs of real BLUPF90 runs
+on it (inst/extdata/toy; its README.txt lists the programs' versions and how the data
+were made). Model: phenotype = contemporary group (effect 1) + animal (effect 2) +
+residual, simulated with h2 = 0.30; 180 of the 310 animals are genotyped for 600 SNPs
+on 3 chromosomes, with 8 QTL on chromosomes 1 and 2.
 
 ```{r toy-setup, eval = TRUE}
 library(BIGf90)
@@ -139,43 +113,30 @@ tmp <- tempfile("bigf90_vignette_"); dir.create(tmp)   # outputs of the toy chun
 list.files(toy, recursive = TRUE)
 ```
 
-Two "animal" indices, easy to mix up: in write_par() below, random is the animal
-effect's **column in the data file**; in calc_h2() / mcmc_diagnostics() / clean_ebvs() /
-run_cva(), animal_effect is its **number in the model**. These are usually different
-values. (Before 1.1.0 animal_effect was called random_effect_col or random_effect; the
-old names still work with a warning until 2.0.0.)
-
 # Prepare inputs
 
 ## Genotype file
 
-For a genomic model you need a BLUPf90 genotype file: each line is the animal ID
-followed by a contiguous string of one 0/1/2 dosage per SNP, with every row's
-genotypes starting at the same column. Starting from PLINK, write_geno() builds
-it directly from a .ped. By default it reads the --recode12 layout (two allele
-codes per locus) and collapses each pair to a dosage (counting count_allele), so
-1 1 &rarr; 0, 1 2 &rarr; 1, 2 2 &rarr; 2, and any 0 &rarr; the missing code
-(default 5). Skip this step if you already have a .geno file or are running a
-pedigree-only model.
+write_geno() converts a PLINK .ped into the BLUPF90 genotype file: each line holds the
+animal ID and then one 0/1/2 dosage per SNP, with every row's genotypes starting at the
+same column. By default it reads the `--recode12` layout (two allele codes per SNP) and
+counts allele count_allele, so 1 1 &rarr; 0, 1 2 &rarr; 1, 2 2 &rarr; 2, and a missing call
+&rarr; 5. With map, it also writes the marker map that preGSf90 and postGSf90 need
+(integer chromosomes; X, Y, XY and MT are written as 23 to 26). Set
+alleles_per_locus = 1 if the input already has one dosage per SNP.
 
 ```{r}
 write_geno(
-  ped  = "ped012.ped",     # PLINK --recode12 output (no header, 6 lead columns)
-  file = "bf90_geno.txt",  # BLUPf90 genotype file to create
-  map  = "ped012.map",     # optional: checks the marker count and writes the marker map
-  map_out = "markers.snpmap",  # BLUPf90 marker map (default: bf90_geno.mapout)
-  id_col = 2               # column with the animal ID (1 = FID, 2 = IID)
+  ped     = "genotypes.ped",   # PLINK --recode12 output
+  map     = "genotypes.map",
+  file    = "geno.txt",        # BLUPF90 genotype file
+  map_out = "geno.mapout",     # BLUPF90 marker map
+  id_col  = 2                  # column with the animal ID (1 = FID, 2 = IID)
 )
 ```
 
-Set alleles_per_locus = 1 if the input already has one dosage per locus. When map is
-given, write_geno() also writes the BLUPf90 marker map (needed for 1-Mb GWAS windows and
-Manhattan positions) to map_out: a header line SNP_ID CHR POS SNP_NAME, then one line per
-SNP with integer chromosome and position, as preGSf90 and postGSf90 require. Chromosomes
-X, Y, XY and MT are written as 23 to 26.
-
 ```{r toy-geno, eval = TRUE}
-# toy data: 10 animals x 40 SNPs in the PLINK --recode12 layout
+# toy data: 10 animals x 40 SNPs
 ids <- write_geno(ped = file.path(toy, "raw", "geno_slice.ped"),
                   map = file.path(toy, "raw", "geno_slice.map"),
                   file = file.path(tmp, "geno.txt"), map_out = file.path(tmp, "geno.mapout"))
@@ -185,37 +146,40 @@ readLines(file.path(tmp, "geno.mapout"), n = 4)
 
 ## Parameter file
 
-renumf90 needs a parameter file describing the model. Build it from R (or write it
-by hand). Omit snp_file and the genomic OPTIONs for a pedigree-only model.
+renumf90 reads the model from a parameter file, which write_par() builds from R. Effects
+are listed in model order with their data-file column; the animal effect is set with
+random (its column) and written last. Leave out snp_file and the genomic OPTIONs for a
+pedigree model.
 
 ```{r}
 write_par(
   file     = "model.par",
   datafile = "phenotypes.txt",
   traits   = 4,                          # column of the trait in the data file
-  residual_variance = 0.15,
   effects  = list(
-    mean   = list(col = 2, type = "cross", class = "numer"),
-    fixed1 = list(col = 3, type = "cross", class = "numer"),
-    animal = list(col = 1, type = "cross", class = "alpha")   # the animal effect
+    cg     = list(col = 2, type = "cross", class = "alpha"),
+    sex    = list(col = 3, type = "cross", class = "alpha"),
+    animal = list(col = 1, type = "cross", class = "alpha")
   ),
-  random        = 1,                     # animal effect's column in the data file
-  random_type   = "animal",
-  covariances   = 0.045,                 # additive variance starting value
-  pedigree_file = "pedigree.ped",
-  snp_file      = "bf90_geno.txt",       # omit for a pedigree-only model
-  missing_value = missing_code,
-  options = c("map_file markers.snpmap",           # for GWAS windows / Manhattan
-              "callrate 0.9", "minfreq 0.05", "monomorphic 1"),
+  random            = 1,                 # animal effect's column in the data file
+  residual_variance = 0.70,              # starting values
+  covariances       = 0.30,
+  pedigree_file     = "pedigree.txt",
+  snp_file          = "geno.txt",        # leave out for a pedigree model
+  missing_value     = missing_code,
+  options = "map_file geno.mapout",
   overwrite = TRUE
 )
 ```
 
-For the toy data, the phenotype file has the animal ID in column 1, the contemporary
-group in column 2 and the trait in column 3:
+For several traits, residual_variance and covariances are matrices. Give the
+covariances non-zero starting values: a covariance that starts at 0 might not be
+estimated, and write_par() warns about it.
+
+For the toy data (animal ID in column 1, contemporary group in column 2, trait in
+column 3):
 
 ```{r toy-par, eval = TRUE}
-# toy data
 head(read.table(file.path(toy, "raw", "pheno.txt"), col.names = c("id", "cg", "y")), 3)
 lines <- write_par(file = file.path(tmp, "toy.par"), datafile = "pheno.txt", traits = 3,
                    residual_variance = 0.70,
@@ -227,13 +191,13 @@ lines <- write_par(file = file.path(tmp, "toy.par"), datafile = "pheno.txt", tra
 cat(lines, sep = "\n")
 ```
 
-The file is the one used to build blup/ in the toy data (raw/toy_blup.par).
+# Renumbering
 
-# Renumber the model
-
-run_renum() runs RENUMF90 and writes the renumbered renf90.par, renf90.dat,
-renadd0*.ped, renf90.inb and the genomic side files into output_files_dir, keeping
-each analysis in its own folder. It returns the paths of those files.
+run_renum() runs renumf90 and writes renf90.par, renf90.dat, the renumbered pedigree and
+the genomic files into output_files_dir. It returns the paths of the files it wrote. Use
+one folder per analysis: every wrapper returns and moves only the files its program wrote
+in that run, and a results folder that already holds a run is not written into (the new
+results go to a folder with the date and time added to its name).
 
 ```{r}
 out <- file.path(base_dir, "renumbered")
@@ -244,32 +208,21 @@ run_renum(path_2_execs, raw_par_file = file.path(base_dir, "model.par"),
 
 # Variance components
 
-Sample the variance components with gibbsf90+, summarise with postgibbsf90, then
-turn them into a heritability with calc_h2().
+run_gibbs() samples the variance components with gibbsf90+ and run_postgibbs()
+summarises the samples with postgibbsf90. All settings are in sampler rounds:
+postgibbs_burn discards rounds on top of gibbs_burn, and postgibbs_keep is gibbs_keep or
+a multiple of it.
 
 ```{r}
-run_gibbs(path_2_execs, input_files_dir = out, output_files_dir = out,
+run_gibbs(path_2_execs, input_files_dir = out,
           gibbs_iter = 100000, gibbs_burn = 20000, gibbs_keep = 10, verbose = FALSE)
-run_postgibbs(path_2_execs, input_files_dir = out, output_files_dir = out,
-              postgibbs_burn = 0,     # extra burn-in, in rounds, on top of gibbs_burn
-              postgibbs_keep = 10,    # in rounds: gibbs_keep (all stored samples) or a multiple
-              verbose = FALSE)
-
-h <- calc_h2(animal_effect = animal_effect, input_files_dir = out)
-h$h2
+run_postgibbs(path_2_execs, input_files_dir = out,
+              postgibbs_burn = 0, postgibbs_keep = 10, verbose = FALSE)
 ```
 
-calc_h2() reads postgibbsf90's posterior means (postmean) by default. If
-postgibbsf90's diagnostic step fails on a chain (it can, leaving postmean
-empty), set from_postmean = FALSE to compute the posterior-mean heritability
-straight from the gibbs_samples file instead, which also returns its posterior
-standard deviation.
-
-```{r}
-h <- calc_h2(animal_effect = animal_effect, input_files_dir = out,
-             from_postmean = FALSE)          # read the Gibbs samples directly
-c(h2 = h$h2, sd = h$h2_sd)
-```
+calc_h2() computes the heritability from postgibbsf90's posterior means (postmean) or,
+with from_postmean = FALSE, on every stored sample, which also gives its posterior SD
+and 95% highest posterior density (HPD) interval.
 
 ```{r toy-h2, eval = TRUE}
 # toy data: 20,000 rounds, burn-in 5,000, every 10th sample stored
@@ -281,100 +234,88 @@ c(postmean = h_post$h2, samples = h_samp$h2, sd = h_samp$h2_sd,
 ```
 
 With only 270 records the posterior of h2 is wide; its 95% HPD interval contains the
-simulated 0.30. The two estimates differ a little partly because postgibbsf90 was run
-with a further burn-in of 5,000 rounds, so postmean averages 1,000 of the 1,500 stored
-samples, and partly because it is a ratio of posterior means rather than the posterior
-mean of the ratio.
+simulated 0.30. The two estimates differ a little because postgibbsf90 was run with a
+further burn-in of 5,000 rounds, and because one is a ratio of posterior means and the
+other the posterior mean of the ratio.
 
 ## Convergence diagnostics
 
-Before trusting the variance components, check that the Gibbs chain mixed and
-converged. mcmc_diagnostics() wraps the CODA package: it reads the samples (from
-gibbs_samples by default, which survives even when postgibbsf90's diagnostic step
-fails), builds a coda mcmc object of the (co)variance components plus heritability,
-and reports autocorrelation, effective sample size, and the Geweke, Raftery-Lewis
-and Heidelberger-Welch diagnostics &mdash; writing a multi-page PDF (trace/density,
-autocorrelation, Geweke, normal-QQ) alongside a text summary.
-
-```{r}
-d <- mcmc_diagnostics(input_files_dir = out, animal_effect = animal_effect)
-d$effective_size     # per-parameter effective sample size
-d$geweke             # Geweke z-scores (|z| > ~2 suspect)
-```
+mcmc_diagnostics() checks that the chain converged and mixed, with the
+[coda](https://cran.r-project.org/package=coda) package (install.packages("coda")): effective
+sample size, Geweke, Raftery-Lewis and Heidelberger-Welch diagnostics for each
+(co)variance component and the heritability. It writes a PDF (trace and density,
+autocorrelation, Geweke and normal-QQ plots) and a text report to output_files_dir, and
+suggests new run_gibbs() settings when the chain has not converged.
 
 ```{r toy-mcmc, eval = requireNamespace("coda", quietly = TRUE)}
-# toy data; the PDF and text summary go to tmp
+# toy data
 d <- mcmc_diagnostics(input_files_dir = file.path(toy, "gibbs"), animal_effect = 2,
                       output_files_dir = tmp, verbose = FALSE)
 d$table[, c("mean", "hpd_low", "hpd_high", "ess", "geweke_z", "status")]
 d$converged
 ```
 
-Rough reading: Geweke |z| within about 2 and a Raftery-Lewis dependence factor below
-5 indicate the chain converged and mixed well; a low effective sample size relative
-to the stored samples flags strong autocorrelation (increase the thinning interval or
-the chain length). Needs the coda package (install.packages("coda")).
+Geweke z within the limits in d$geweke_limits and a Raftery-Lewis dependence factor below
+5 indicate that the chain converged and mixed well; a low effective sample size flags
+strong autocorrelation (run a longer chain or store fewer samples).
 
 # Breeding values
 
-run_blup() and clean_ebvs() work in the renumbered folder (input_files_dir), like
-the other functions; both default to the current folder, as in 1.0. Each wrapper
-returns the paths of the files it wrote.
+run_blup() solves the model with blupf90+ and clean_ebvs() returns the breeding values
+under the original IDs. With OPTION sol se in the parameter file, clean_ebvs() also adds
+each EBV's standard error and reliability, 1 - SE^2 / ((1 + F) sigma2_a).
 
 ```{r}
 b <- run_blup(path_2_execs, input_files_dir = out)
-b["solutions"]             # full path of the solutions file
-e <- clean_ebvs(animal_effect = animal_effect,
-                solutions_output_name = "ebvs_clean.txt",
+e <- clean_ebvs(animal_effect = animal_effect, solutions_output_name = "ebvs.txt",
                 input_files_dir = out)
-head(e)
 ```
 
-ebvs_clean.txt holds the (G)EBVs keyed back to the original animal IDs (read from the renumbered
-pedigree). If the parameter file has OPTION sol se, it also holds each EBV's standard error and
-reliability, 1 - SE^2 / ((1 + F) sigma2_a). To predict
-new records or produce validation statistics from a fitted model, run_predict()
-wraps predictf90 in the same directory; by default its adjusted phenotypes (y*) are
-corrected for the fixed effects only (argument include_effects).
-
 ```{r toy-ebvs, eval = TRUE}
-# toy data: blupf90+ was run with OPTION sol se, so SE and reliability are added
-e <- clean_ebvs(animal_effect = 2, solutions_output_name = "ebvs_clean.txt",
+# toy data: blupf90+ was run with OPTION sol se
+e <- clean_ebvs(animal_effect = 2, solutions_output_name = "ebvs.txt",
                 input_files_dir = file.path(toy, "blup"), output_files_dir = tmp)
 head(e)
 truth <- read.csv(file.path(toy, "raw", "truth.csv"))
 m <- merge(e, truth, by.x = "ID", by.y = "id")
-c(cor_ebv_tbv = cor(m$EBV, m$tbv),   # realised accuracy (known here because the data are simulated)
+c(cor_ebv_tbv = cor(m$EBV, m$tbv),   # realised accuracy (known: the data are simulated)
   mean_rel    = mean(m$REL))          # mean reliability, the expected accuracy squared
+```
+
+run_predict() runs predictf90 in the same folder and writes yhat_residual, the
+phenotypes corrected for the fixed effects (y\*); include_effects keeps the random
+effects in y\* (default "random").
+
+```{r}
+run_predict(path_2_execs, input_files_dir = out)
 ```
 
 # Cross-validation
 
-run_cva() runs K-fold cross-validation, writes a results table and returns it
-(summary, runs and the file path). For a genomic model it builds G once and reuses it
-across folds.
+run_cva() runs k-fold cross-validation: in each of num_runs replicates the animals are
+split into num_folds folds, each fold's records are masked in turn, and the masked
+animals' EBVs are compared with their corrected phenotypes (y\*) from the full data. It
+only reads input_files_dir; the full-data run goes to full_data and each fold to
+run\<r\>/fold\<f\> in output_files_dir.
 
 ```{r}
-set.seed(101919)   # repeatable folds
 cv <- run_cva(path_2_execs       = path_2_execs,
               missing_value_code = missing_code,
               animal_effect      = animal_effect,
-              h2                 = h$h2,
-              num_runs           = 10,       # independent CV replicates
+              h2                 = h_samp$h2,
+              num_runs           = 10,       # independent replicates
               num_folds          = 5,        # folds per replicate
               input_files_dir    = out,
-              output_files_dir   = out,
+              output_files_dir   = file.path(base_dir, "cv"),
               output_table_name  = "cv_results.txt",
-              genotyped_only     = FALSE,    # see below
               verbose            = FALSE)
 cv$summary
 ```
 
-cv_results.txt reports, using the phenotype corrected for fixed effects (y\*):
-**predictive ability** = cor(y\*, ebv^), **dispersion (b1)** = the slope of the regression
-of y\* on ebv^ (1 = no dispersion bias; below 1 the ebvs are over-dispersed), **mean bias**
-= the mean of y\* minus ebv^ over validation records (0 = no level bias), and **accuracy** =
-predictive ability / sqrt(h2). Versions before 1.1.0 called the dispersion slope "bias".
+cv_results.txt reports **predictive ability** = cor(y\*, EBV), **dispersion (b1)** = the
+slope of y\* on EBV (1 = no dispersion bias; below 1 the EBVs are over-dispersed),
+**mean bias** = the mean of y\* - EBV (0 = no level bias) and **accuracy** = predictive
+ability / sqrt(h2). Versions before 1.1.0 called the dispersion slope "bias".
 
 The toy data's cv_results.txt (2 runs x 5 folds, h2 from the Gibbs run above):
 
@@ -382,106 +323,66 @@ The toy data's cv_results.txt (2 runs x 5 folds, h2 from the Gibbs run above):
 cat(readLines(file.path(toy, "cv", "cv_results.txt")), sep = "\n")
 ```
 
-For genomic runs, genotyped_only controls the reference set:
+On a genomic model only genotyped animals are tested. genotyped_only = TRUE also limits
+training and the genomic matrix to animals with both a genotype and a phenotype, and
+builds the G inverse once for all folds.
 
-* FALSE (default) &mdash; matches the complete-data design: all phenotyped
-  animals train, folds are drawn only from genotyped+phenotyped animals (those are
-  what gets tested), and G is built on all genotyped animals.
-* TRUE &mdash; restricts the whole analysis to the genotype-and-phenotype
-  intersection: phenotyped-only records are dropped from training and
-  genotyped-only animals are removed from the genotype file.
+# Genomic evaluation
 
-run_cva() reports how many records are genotyped (used for testing) versus
-phenotyped-only or genotyped-only (not used), so you can see exactly what entered
-the analysis.
+After a genomic run_renum(), run_pregs() runs preGSf90 (genotype quality control; G,
+A22 and the inverse), run_blup() solves single-step GBLUP, run_postgs() runs postGSf90
+(SNP effects, window variances, SNP weights) and run_predf() runs predf90 (direct genomic
+values of any genotyped animal from the SNP effects). preGSf90 and postGSf90 stop on
+OPTION missing, so give them a parameter file without it.
+
+```{r}
+par <- readLines(file.path(out, "renf90.par"))
+writeLines(par[!grepl("^\\s*OPTION\\s+missing", par, ignore.case = TRUE)],
+           file.path(out, "renf90_gs.par"))
+
+run_pregs(path_2_execs, input_files_dir = out, par_file = "renf90_gs.par")
+run_blup(path_2_execs, input_files_dir = out)
+run_postgs(path_2_execs, input_files_dir = out, par_file = "renf90_gs.par")
+run_predf(path_2_execs, snp_file = "young_animals.geno", input_files_dir = out, acc = TRUE)
+```
+
+To compare postGSf90 runs with different OPTIONs (window sizes, p-values), give each its
+own output folder, for example
+`run_postgs(path_2_execs, input_files_dir = out, par_file = "renf90_win10.par", output_files_dir = "postgs_win10")`.
 
 # Single-step GWAS
 
-run_gwas() chains the genomic modules into a weighted single-step GBLUP GWAS:
-run_renum() &rarr; run_pregs() (genomic QC) &rarr; iterated run_blup() +
-run_postgs(), re-estimating the SNP weights each iteration. iterations = 1 is
-plain ssGBLUP (equal weights); iterations = 2 reproduces the second-iteration
-weights used by Vallejo et al. (2024). Pass the raw parameter file (the one you fed
-to write_par(), with a snp_file and a map_file).
+run_gwas() runs a (weighted) single-step GWAS from the raw parameter file (with a
+snp_file and a map_file): run_renum(), run_pregs(), then for each iteration run_blup()
+and run_postgs(), with the SNP weights of one iteration used in the next.
+iterations = 1 is plain single-step GBLUP; iterations = 2 gives the second-iteration
+weights used by Vallejo et al. (2024). With snp_pvalue = TRUE it also computes SNP
+p-values (Aguilar et al. 2019), always in iteration 1, with equal SNP weights.
 
 ```{r}
 g <- run_gwas(path_2_execs,
               raw_par_file     = file.path(base_dir, "model.par"),
-              output_files_dir = file.path(base_dir, "gwas_run"),
-              iterations  = 2,      # 1 = ssGBLUP, 2 = wssGBLUP (2nd iteration)
+              output_files_dir = file.path(base_dir, "gwas"),
+              iterations  = 2,      # 1 = ssGBLUP, 2 = weighted ssGBLUP
               windows_mbp = 1,      # 1-Mb windows (needs map_file)
-              verbose     = TRUE)
-
-head(g$snp_sol)          # per-SNP: trait, effect, snp, chr, pos, snp_effect, weight, ...
+              snp_pvalue  = TRUE)
+head(g$snp_sol)
 ```
 
-## Manhattan plot
-
-manhattan_plot() draws straight from the outputs. The default y axis is the
-proportion of additive genetic variance explained &mdash; per non-overlapping window
-(by = "window", the wssGBLUP standard) or per SNP (by = "snp"). Use
-chromosomes = to drop unmapped or rank-coded chromosomes, highlight = to flag
-windows above a variance cutoff, and save_to = to write a PNG/PDF.
-
-```{r}
-manhattan_plot(g, by = "window", highlight = 0.02,
-               main = "1-Mb window variance explained",
-               save_to = file.path(g$run_dir, "manhattan_windows.png"))
-```
-
-Because variance explained is not a test statistic, the reference threshold here is
-a numeric variance cutoff (e.g. threshold = 0.02 for 2%), not a p-value correction.
-
-## p-values, QQ plot and genomic inflation
-
-For classic p-value GWAS, add OPTION snp_p_value by setting snp_pvalue = TRUE in
-run_gwas(). This is heavier (memory and time), so it is usually run as a single
-ssGBLUP pass. It fills the var_a_hat column of snp_sol, from which the per-SNP
-test statistic (a^2 / var(a), distributed chi-square with 1 df; Aguilar et al. 2019)
-and its p-value are computed. With iterations > 1 the p-values are still taken from
-iteration 1 (equal SNP weights), where that null distribution holds; they are returned
-in snp_pvalues, which manhattan_plot() and qq_plot() use.
-
-```{r}
-gp <- run_gwas(path_2_execs,
-               raw_par_file     = file.path(base_dir, "model.par"),
-               output_files_dir = file.path(base_dir, "gwas_pval"),
-               iterations = 1, windows_mbp = 1, snp_pvalue = TRUE)
-```
-
-qq_plot() shows whether the p-values are well calibrated and reports the genomic
-inflation factor lambda = median(observed chi-square) / 0.4549 (the null median of a
-chi-square with 1 df). Lambda near 1 is well calibrated; > 1 indicates inflation
-(structure, relatedness, artifacts); < 1 indicates deflation, which is common in
-single-step models because the relationship matrix already absorbs structure. Draw
-one panel per chromosome with per_chromosome = TRUE.
-
-```{r}
-qq_plot(gp, save_to = file.path(gp$run_dir, "qq_overall.png"))         # overall QQ + lambda
-qq_plot(gp, per_chromosome = TRUE)                                     # one panel per chromosome
-```
-
-On the p-value Manhattan, threshold accepts multiple-testing lines: "bonferroni"
-(-log10(alpha / m)), "fdr" (Benjamini-Hochberg at level alpha, less conservative
-under LD), and "meff" (Bonferroni on a supplied effective number of tests meff).
-
-```{r}
-manhattan_plot(gp, statistic = "pvalue",
-               threshold = c("bonferroni", "fdr"), alpha = 0.05,
-               main = "Exact single-step GWAS p-values",
-               save_to = file.path(gp$run_dir, "manhattan_pvalue.png"))
-```
-
-On the toy data (run_gwas() with iterations = 1, snp_pvalue = TRUE and windows of 10
-SNPs; the QTL are on chromosomes 1 and 2):
+manhattan_plot() draws the proportion of genetic variance explained, by window
+(by = "window") or SNP, or with statistic = "pvalue" the SNP p-values with Bonferroni,
+FDR or effective-number-of-tests lines. qq_plot() compares the p-values with those
+expected under no association and reports the genomic inflation factor lambda;
+gc_correct = TRUE corrects for it. In single-step analyses lambda is often below 1, so
+correction is usually unnecessary. On the toy data (iterations = 1, windows of 10 SNPs;
+the QTL are on chromosomes 1 and 2):
 
 ```{r toy-gwas, eval = TRUE, fig.height = 3.5}
-# toy data
 gw <- file.path(toy, "gwas")
 manhattan_plot(gw, by = "window", main = "Toy data: variance explained by 10-SNP windows")
 mp <- manhattan_plot(gw, statistic = "pvalue", threshold = c("bonferroni", "fdr"),
                      main = "Toy data: single-step GWAS p-values")
-attr(mp, "thresholds")     # -log10 p of the lines, from all SNPs
+attr(mp, "thresholds")     # -log10 p of the lines
 ```
 
 ```{r toy-qq, eval = TRUE, fig.width = 7, fig.height = 3}
@@ -489,45 +390,39 @@ lam <- qq_plot(gw, per_chromosome = TRUE)
 lam                        # chromosome 3 has no QTL
 ```
 
-If (and only if) the QQ plot shows genuine inflation, gc_correct = TRUE applies a
-single-parameter genomic-control correction (divides every statistic by lambda before
-recomputing p) in both qq_plot() and the p-value manhattan_plot(). In single-step
-analyses lambda is often below 1, so correction is usually unnecessary.
-
-# Genomic building blocks
-
-run_gwas() orchestrates the genomic modules, but you can call them directly. After a
-genomic run_renum(), run_pregs() runs preGSf90 (genotype QC; builds G, A22 and
-the inverse), run_postgs() runs postGSf90 (back-solves SNP effects, window
-variances and SNP weights) after a genomic run_blup(), and run_predf() runs
-predf90 to get direct genomic values for young genotyped animals from the SNP
-effects.
+# Complete workflow
 
 ```{r}
-run_pregs(path_2_execs, input_files_dir = out)                 # QC + G / A22 / inverse
-run_blup(path_2_execs, input_files_dir = out)                  # genomic BLUP
-run_postgs(path_2_execs, input_files_dir = out)                # SNP effects + weights
-run_predf(path_2_execs, snp_file = "young_animals.geno",       # DGV for new genotypes
-          input_files_dir = out, acc = TRUE)
+library(BIGf90)
+path_2_execs <- "/path/to/blupf90/"
+
+# inputs
+write_geno(ped = "genotypes.ped", map = "genotypes.map", file = "geno.txt", map_out = "geno.mapout")
+eff <- list(cg = list(col = 2, type = "cross", class = "alpha"),
+            animal = list(col = 1, type = "cross", class = "alpha"))
+write_par(file = "model.par", datafile = "phenotypes.txt", traits = 3, effects = eff, random = 1,
+          residual_variance = 0.7, covariances = 0.3, pedigree_file = "pedigree.txt",
+          missing_value = -999, snp_file = "geno.txt", options = "map_file geno.mapout")
+run_renum(path_2_execs, raw_par_file = "model.par", output_files_dir = "renum")
+
+# variance components and heritability
+run_gibbs(path_2_execs, input_files_dir = "renum", gibbs_iter = 50000, gibbs_burn = 10000, gibbs_keep = 10)
+run_postgibbs(path_2_execs, input_files_dir = "renum", postgibbs_burn = 0, postgibbs_keep = 10)
+h  <- calc_h2(animal_effect = 2, input_files_dir = "renum", from_postmean = FALSE)
+mc <- mcmc_diagnostics(input_files_dir = "renum", animal_effect = 2, output_files_dir = "diagnostics")
+
+# breeding values and cross-validation
+run_blup(path_2_execs, input_files_dir = "renum")
+ebv <- clean_ebvs(animal_effect = 2, solutions_output_name = "ebvs.txt", input_files_dir = "renum")
+cv  <- run_cva(path_2_execs = path_2_execs, missing_value_code = -999, animal_effect = 2, h2 = h$h2,
+               num_runs = 5, num_folds = 5, input_files_dir = "renum", output_files_dir = "cv",
+               output_table_name = "cv_results.txt")
+
+# single-step GWAS
+g <- run_gwas(path_2_execs, raw_par_file = "model.par", output_files_dir = "gwas",
+              iterations = 2, windows_mbp = 1, snp_pvalue = TRUE)
+manhattan_plot(g, by = "window"); qq_plot(g)
 ```
-
-Each wrapper returns, and moves to output_files_dir, only the files its program wrote
-in that run; nothing in the run folder is deleted. To compare postGSf90 runs with
-different OPTIONs (window sizes, p-values), give each its own output folder, for
-example `run_postgs(path_2_execs, input_files_dir = out, par_file = "renf90_win10.par",
-output_files_dir = "postgs_win10")`. A folder that does not exist is created; one that
-already holds a run's results is left as it is, and the new results go to a folder
-with the date and time added to its name.
-
-# Genomic vs pedigree-only
-
-Run the pipeline twice into separate folders to compare:
-
-* **Genomic:** keep snp_file (and map_file for GWAS) in the .par.
-* **Pedigree-only:** drop snp_file and the genomic OPTIONs.
-
-Then compare cv_results.txt / ebvs_clean.txt between the two to quantify what the
-genotypes add.
 
 # Session information
 
@@ -537,8 +432,8 @@ sessionInfo()
 
 # How to cite
 
-If you use BIGf90 in research, run citation("BIGf90") for the current reference,
-and cite the BLUPf90 programs (Misztal et al. 2014).
+If you use BIGf90 in research, run citation("BIGf90") for the current reference, and
+cite the BLUPF90 programs (Misztal et al. 2014, Manual for BLUPF90 family of programs).
 
 ```{r, eval=TRUE}
 citation("BIGf90")
@@ -546,5 +441,5 @@ citation("BIGf90")
 
 # Acknowledgments
 
-Developed as part of the [Breeding Insight](https://www.breedinginsight.org)
-initiative to provide open-source, data-driven tools for modern breeding programs.
+Developed as part of the [Breeding Insight](https://breedinginsight.org/) initiative to
+provide open-source, data-driven tools for modern breeding programs.
