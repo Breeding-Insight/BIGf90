@@ -163,7 +163,7 @@ test_that("y* keeps every random effect, and a mismatched h2 is flagged (CV-8)",
     missing_value_code = -999, animal_effect = 2, h2 = 0.5, num_runs = 1, num_folds = 3,
     path_2_execs = execs, input_files_dir = input, output_files_dir = out,
     output_table_name = "cv.txt", verbose = FALSE)), "imply h2 = 0.333")
-  expect_true("OPTION include_effects 2 3" %in% readLines(file.path(input, "renf90_predict.par")))
+  expect_true("OPTION include_effects 2 3" %in% readLines(file.path(out, "full_data", "renf90_predict.par")))
 })
 
 test_that("the animal column is read from renf90.par when renf90.dat has a weight column (CV-3)", {
@@ -193,7 +193,7 @@ test_that("dispersion (b1) and mean bias are reported, computed from y* and the 
   expect_false(any(grepl("^bias ", res)))
   # recompute run 1 from the files run_cva leaves behind
   e <- do.call(rbind, lapply(1:5, function(f) utils::read.table(file.path(out, sprintf("run1/fold%d/ebvs_for_cv_run1_fold%d.dat", f, f)), header = TRUE)))
-  yh <- utils::read.table(file.path(out, "yhat_residual"))
+  yh <- utils::read.table(file.path(out, "full_data", "yhat_residual"))
   ys <- data.frame(V3 = yh$V1, ys = yh$V2)
   m <- merge(e, ys, by = "V3")
   per_run <- function(metric) as.numeric(sub(".* ", "", grep(paste0("^", metric, " Run 1 "), res, value = TRUE)))
@@ -269,4 +269,27 @@ test_that("run_cva checks num_runs, num_folds and h2 (CV-16)", {
     missing_value_code = -999, animal_effect = 2, h2 = 0.4, num_runs = 1, num_folds = 10, path_2_execs = execs,
     input_files_dir = input, output_files_dir = out, output_table_name = "cv.txt", verbose = FALSE))),
     "num_folds = 10 but only 6 animals can be tested")
+})
+
+test_that("run_cva only reads input_files_dir, also when the results go to the same folder (CV-12)", {
+  skip_fake()
+  snapshot <- function(d) { f <- list.files(d); f <- f[!dir.exists(file.path(d, f))]
+                            stats::setNames(unname(tools::md5sum(file.path(d, f))), f) }
+  input <- tempfile("in"); dir.create(input); fake_cv_inputs(input, n_animals = 60, n_traits = 1, seed = 8)
+  writeLines("the user's own solutions", file.path(input, "solutions"))       # from an earlier run_blup()
+  writeLines("the user's own y*", file.path(input, "yhat_residual"))
+  before <- snapshot(input)
+  out <- run_fake_cva(input, 1, runs = 1, folds = 3)                          # results elsewhere
+  expect_identical(snapshot(input), before)                                   # nothing added, changed or moved
+  expect_true(all(file.exists(file.path(out, "full_data", c("solutions", "yhat_residual", "renf90_predict.par")))))
+  expect_false(file.exists(file.path(out, "solutions")))
+  execs <- tempfile("execs"); dir.create(execs); fake_bf90_execs(execs)        # results in the input folder
+  old_truth <- Sys.getenv("FAKE_BF90_TRUTH"); Sys.setenv(FAKE_BF90_TRUTH = file.path(input, "truth.txt"))
+  on.exit(Sys.setenv(FAKE_BF90_TRUTH = old_truth), add = TRUE)
+  utils::capture.output(suppressWarnings(run_cva(
+    missing_value_code = -999, animal_effect = 2, h2 = 0.4, num_runs = 1, num_folds = 3, path_2_execs = execs,
+    input_files_dir = input, output_files_dir = input, output_table_name = "cv.txt", verbose = FALSE)))
+  after <- snapshot(input)
+  expect_identical(after[names(before)], before)                              # the user's files are untouched
+  expect_setequal(setdiff(names(after), names(before)), "cv.txt")             # only the results table is added
 })

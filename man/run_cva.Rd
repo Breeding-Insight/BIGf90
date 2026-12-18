@@ -51,7 +51,11 @@ holds that trait's corrected phenotype (y*). NULL (default) assumes trait t is i
 
 \item{input_files_dir}{directory containing files renf90.par renf90.fields renf90.inb renf90.tables renf90.dat}
 
-\item{output_files_dir}{path to directory to store the output files}
+\item{output_files_dir}{path to directory to store the output files. The results table goes here, the
+full-data blupf90+ and predictf90 run (solutions, yhat_residual and, for genomic models, Gi and the
+cleaned SNPs) to its \code{full_data} folder, and each fold to \code{run<r>/fold<f>}
+(\code{trait<t>/run<r>/fold<f>} with several traits). \code{input_files_dir} is only read: nothing in
+it is written, overwritten or moved.}
 
 \item{output_table_name}{Name of the final tab-separated out-up file. This field should be in quotes "".}
 

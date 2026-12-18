@@ -39,7 +39,11 @@
 #' @param output_table_name Name of the final tab-separated out-up file. This field should be in quotes "".
 #' @param path_2_execs path to a folder that holds all blupf90 executables that ill be used (blupf90+,predictf90). This field should be in quotes "".
 #' @param input_files_dir directory containing files renf90.par renf90.fields renf90.inb renf90.tables renf90.dat
-#' @param output_files_dir path to directory to store the output files
+#' @param output_files_dir path to directory to store the output files. The results table goes here, the
+#'   full-data blupf90+ and predictf90 run (solutions, yhat_residual and, for genomic models, Gi and the
+#'   cleaned SNPs) to its \code{full_data} folder, and each fold to \code{run<r>/fold<f>}
+#'   (\code{trait<t>/run<r>/fold<f>} with several traits). \code{input_files_dir} is only read: nothing in
+#'   it is written, overwritten or moved.
 #' @param seed set seed for the stochastic process
 #' @param verbose logical defining if information will be printed on the console
 #'
@@ -215,7 +219,13 @@ run_cva <- function(missing_value_code = NULL,
     blup = "blupf90+.exe"
   }
 
-  # Run BF90 programs for the whole dataset
+  # Run BF90 programs for the whole dataset. input_files_dir is only read (review finding CV-12): the
+  # full-data blupf90+ / predictf90 run and every working file go to <output_files_dir>/full_data. They
+  # used to be written in input_files_dir, so the user's own solutions (and yhat_residual, Gi, ...) there
+  # were overwritten by this run - with genotyped_only = TRUE, a run on the genotyped animals only - and
+  # then moved to output_files_dir, and renf90_blup.par, renf90_geno.dat, cv_geno.geno were left behind.
+  full_dir <- file.path(output_files_dir, "full_data")
+  if(!dir.exists(full_dir)) dir.create(full_dir, recursive = TRUE)
   setwd(input_files_dir)
 
   # --- Genotyped-animal handling (genomic runs) -------------------------------
@@ -252,15 +262,15 @@ run_cva <- function(missing_value_code = NULL,
 
       if(genotyped_only){
         pheno_renum <- base::unique(dat_id[is_geno])                 # renumbered ids of genotyped + phenotyped animals
-        base::writeLines(base::readLines("renf90.dat")[is_geno], "renf90_geno.dat")   # keep only their phenotype records
+        base::writeLines(base::readLines("renf90.dat")[is_geno], file.path(full_dir, "renf90_geno.dat"))   # their records only
         data_file_name <- "renf90_geno.dat"
         if(n_genoonly > 0){                                          # drop genotyped-but-not-phenotyped from the genotypes
           kx        <- base::as.character(xref_tab[[1]]) %in% pheno_renum
           keep_orig <- base::as.character(xref_tab[[2]][kx])
           gl        <- base::readLines(snp_file_name)
           gid       <- base::sub("[[:space:]].*$", "", base::trimws(gl))              # first field = original id
-          base::writeLines(gl[gid %in% keep_orig], "cv_geno.geno")
-          utils::write.table(xref_tab[kx, , drop = FALSE], "cv_geno.geno_XrefID",
+          base::writeLines(gl[gid %in% keep_orig], file.path(full_dir, "cv_geno.geno"))
+          utils::write.table(xref_tab[kx, , drop = FALSE], file.path(full_dir, "cv_geno.geno_XrefID"),
                              row.names = FALSE, col.names = FALSE, quote = FALSE)
           cv_snp <- "cv_geno.geno"
         }
@@ -274,43 +284,68 @@ run_cva <- function(missing_value_code = NULL,
     base::message("run_cva: 'genotyped_only = TRUE' ignored - no SNP_file (pedigree-only run).")
   }
 
+  # Inputs of the full-data run in full_dir: linked when the programs only read them (data, pedigree,
+  # genotypes), copied when a program might write a file of that name (files named in OPTION lines, and
+  # Gi / GimA22i for OPTION readGInverse), so nothing can be written through a link into input_files_dir.
+  links <- c(file.path(input_files_dir, c("renf90.dat", "renf90.fields", "renf90.tables", "renf90.inb")),
+             renf90_ped_name)
+  link_to <- base::basename(links)
+  if(!is.null(snp_file_name)){
+    snp_par <- base::basename(.par_option_value(parfile, "SNP_file"))      # the name renf90.par uses
+    links   <- c(links, snp_file_name, file.path(input_files_dir, base::paste0(snp_base, "_XrefID")))
+    link_to <- c(link_to, snp_par, base::paste0(snp_base, "_XrefID"))
+  }
+  keep    <- base::file.exists(links)
+  .link_or_copy(links[keep], file.path(full_dir, link_to[keep]))
+  opt     <- parfile[base::grepl("^\\s*OPTION\\s", parfile)]
+  tokens  <- base::unlist(base::strsplit(base::trimws(base::sub("^\\s*OPTION\\s+\\S+", "", opt)), "\\s+"))
+  tokens  <- base::unique(tokens[base::nzchar(tokens) & !base::grepl("[/\\\\]", tokens)])
+  if(any(base::grepl("readGInverse|readGimA22i", opt, ignore.case = TRUE))) tokens <- c(tokens, "Gi", "GimA22i", "A22i")
+  copies  <- file.path(input_files_dir, base::setdiff(tokens, link_to))
+  copies  <- copies[base::file.exists(copies) & !base::dir.exists(copies)]
+  for(f in copies) {                                                       # replace, never copy onto a link
+    to <- file.path(full_dir, base::basename(f))
+    if(base::file.exists(to) || base::nzchar(base::Sys.readlink(to))) base::unlink(to)
+    if(!base::file.copy(f, to, copy.date = TRUE)) stop("run_cva: could not copy ", f, " to ", full_dir, ".")
+  }
+  base::writeLines(parfile, file.path(full_dir, "renf90.par"))
+
   # For genomic analyses, make sure the G-inverse (Gi) and cleaned SNPs are saved on
   # this full-data run so every fold can reuse them (built once here).
   blup_parfile <- "renf90.par"
   if(!is.null(snp_file_name)){
-    blup_par <- base::readLines("renf90.par")
+    blup_par <- parfile
     if(data_file_name != "renf90.dat") blup_par <- swap_datafile(blup_par, data_file_name)
     if(!is.null(cv_snp) && cv_snp != snp_base) blup_par <- .par_set_option(blup_par, "SNP_file", cv_snp)  # build G on the intersection genotypes
     if(!any(base::grepl("saveGInverse",  blup_par))) blup_par <- c(blup_par, "OPTION saveGInverse")
     if(!any(base::grepl("saveCleanSNPs", blup_par))) blup_par <- c(blup_par, "OPTION saveCleanSNPs")
-    base::writeLines(blup_par, "renf90_blup.par")
+    base::writeLines(blup_par, file.path(full_dir, "renf90_blup.par"))
     blup_parfile <- "renf90_blup.par"
   }
-  # Full-data blupf90+; stop if it fails or writes no new solutions (U-1, CV-5)
-  .run_bf90(file.path(path_2_execs, blup), args = blup_parfile, logfile = "run_blup.log", expect = "solutions")
 
   # predictf90 on a copy of renf90.par that adjusts the phenotype for the FIXED effects only: the animal
   # effect and every other random effect are listed in include_effects, so they stay in y* (CV-8).
   # Previously only the animal effect was kept, so y* lost the full-data PE (and other random) solutions,
   # which used the validation records themselves, and r / sqrt(h2) overstated accuracy.
-  predict_par <- base::readLines("renf90.par")
+  predict_par <- parfile
   if(data_file_name != "renf90.dat") predict_par <- swap_datafile(predict_par, data_file_name)
   predict_par <- c(predict_par, base::paste("OPTION include_effects", base::paste(keep_effects, collapse = " ")))
-  base::writeLines(predict_par, "renf90_predict.par")
+  base::writeLines(predict_par, file.path(full_dir, "renf90_predict.par"))
+
+  # Full-data blupf90+ and predictf90 in full_dir; stop if either fails or writes no new output (U-1, CV-5)
+  setwd(full_dir)
+  w_blup <- .run_bf90(file.path(path_2_execs, blup), args = blup_parfile, logfile = "run_blup.log", expect = "solutions")
   .run_bf90(file.path(path_2_execs, predict), args = "renf90_predict.par", logfile = "run_predict.log",
             expect = "yhat_residual")
+  setwd(input_files_dir)
 
-  if(is.null(snp_file_name)){
-    files_res <- c("run_blup.log", "bvs.dat", "bvs2.dat", "yhat_residual", "solutions", "run_predict.log")
-  } else {
-    files_res <- c("run_blup.log", "bvs.dat", "bvs2.dat", "yhat_residual", "solutions",
-                   "freqdata.count", "freqdata.count.after.clean", "Gen_call_rate", "Gen_conflicts",
-                   "run_predict.log", "sum2pq",
-                   "Gi", clean_snp, base::paste0(clean_snp, "_XrefID"))   # reused by every fold
+  # Genomic: every fold reuses the G-inverse and cleaned SNPs of this run, so they must be new
+  if(!is.null(snp_file_name)){
+    need <- c("Gi", clean_snp, base::paste0(clean_snp, "_XrefID"))
+    if(length(base::setdiff(need, w_blup)))
+      stop("run_cva: blupf90+ did not write ", paste(base::setdiff(need, w_blup), collapse = ", "), " in ", full_dir,
+           "; the folds need them (OPTION saveGInverse and saveCleanSNPs).")
   }
-
-  files_res <- files_res[file.exists(files_res)]
-  .move_file(files_res, file.path(output_files_dir, files_res))
 
   # Prepare files for each BLUP run
   renf90 <- base::readLines(paste0("renf90.par"))
@@ -327,14 +362,15 @@ run_cva <- function(missing_value_code = NULL,
     if(!any(base::grepl("no_quality_control", renf90))) renf90 <- c(renf90, "OPTION no_quality_control")
     renf90 <- .par_set_option(renf90, "SNP_file", clean_snp)          # whole line: the file linked into each fold (CV-10)
     renf90 <- renf90[!base::grepl("map_file", renf90, ignore.case = TRUE)]   # folds run plain BLUP; the SNP map is not needed
-    reuse_files <- base::file.path(output_files_dir, c("Gi", clean_snp, base::paste0(clean_snp, "_XrefID")))
+    reuse_files <- base::file.path(full_dir, c("Gi", clean_snp, base::paste0(clean_snp, "_XrefID")))
   } else reuse_files <- NULL
 
   # Read and preprocess the phenotype data
   # Training set (all animals, or genotyped-only when genotyped_only = TRUE). Fields are split on any
   # whitespace (CV-11): sep = " " assumed exactly one leading space and single spaces, and any other
   # spacing shifted every column (traits and animal IDs).
-  bf90_phenos <- utils::read.table(data_file_name, header = FALSE)
+  bf90_phenos <- utils::read.table(if(data_file_name == "renf90.dat") "renf90.dat" else file.path(full_dir, data_file_name),
+                                   header = FALSE)
 
   # Pool of animals eligible to be TESTED (masked): genotyped animals for genomic
   # runs, all animals for pedigree-only runs. Non-genotyped animals are never
@@ -359,7 +395,7 @@ run_cva <- function(missing_value_code = NULL,
   folds <- base::lapply(base::seq_len(num_runs), function(r) animal_folds(pool_ids, num_folds))
 
   # y* (corrected phenotype) for every trait, read once from the full-data predictf90 output
-  corrected_all <- utils::read.table(paste0(output_files_dir, "/yhat_residual"), header = FALSE)
+  corrected_all <- utils::read.table(file.path(full_dir, "yhat_residual"), header = FALSE)
 
   # ---- Per-trait cross-validation (single-trait = the t = 1 special case) ----
   all_runs   <- base::list()   # per-run rows, tagged with Trait when multi-trait
